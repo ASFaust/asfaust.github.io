@@ -17,8 +17,8 @@ A2 at 300 dpi is 4961 × 7016 px (A3 3508 × 4961, A1 7016 × 9933). Posters are
 | ID | poster | what it shows | status |
 |---|---|---|---|
 | C1 | Iridescent variations (a tool, not a poster) | Sixteen versions of the film side by side; pick one, the next sheet varies round it. | Built 2026-12-19. |
-| C2 | **Echo of a run** | One optimizer run as a long exposure: the frames of the run accumulated into one picture. | Building. |
-| C3 | **Echo of a turn** | The same, the shape turning instead (round the vertical, or round a symmetry axis so the pattern repeats). | Building. |
+| C2 | **Echo of a run** | One optimizer run as a long exposure: the frames of the run accumulated into one picture. | Built 2026-12-19: the Echo panel. |
+| C3 | **Echo of a turn** | The same, the shape turning instead (round the vertical, or round a symmetry axis so the pattern repeats). | Built 2026-12-19: the Echo panel. |
 | C4 | **Operator graph** | A seed, the shapes one and two operators away, arrows labelled with the operator; equal shapes merged (td = dk, da = j, ad = a, aa = e …). Layouts: radial round the seed, a tree from the top, rows by number of faces. | Planned. |
 | C5 | **Dual pairs** | Each shape beside its dual, mirrored round a vertical "d" axis. | Planned. |
 | C6 | **Periodic table** | Rows the seeds (T, C, D, I…), columns operators; each cell the operator applied to the seed. | Planned. |
@@ -35,6 +35,7 @@ Frames are rendered by the viewer as usual (fast view, with lines, depth of fiel
 - **Colour over time**: off, or a hue ramp from the first frame to the last (start hue and how far round), mixed in at a strength.
 - **Mask**: none, inside the last frame's shape, or outside it. **Last on top**: the final shape drawn solid over the trail.
 - Out: a PNG at the export size.
+- **Built** (`js/render/echo.js`, `js/ui/echo.js`). Notes: replaying a chain on loading a link sends no intermediate positions, so the page records only a step run live (click the optimizer; to echo a step from the start, click the init first, e.g. Random, then the optimizer). In a symmetric view, a turn through a multiple of the axis's angle (72° round a 5-fold axis) puts every frame on the last and shows nothing. The picture is rendered off screen and read back in strips (`readBack`): reading the canvas with `toBlob` after the GPU work sometimes gave an empty picture. 30 frames at 720² take about 0.3 s on the test machine's GPU.
 
 ### Poster page (C4–C8): design
 

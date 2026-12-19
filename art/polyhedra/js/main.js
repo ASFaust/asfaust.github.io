@@ -4,6 +4,7 @@
 //   ui/look.js      Appearance and Scene  ui/presets.js  "Start from…"
 //   ui/export.js    Export panel, the toolbar's Save PNG and RT
 //   ui/variations.js  the iridescent variations sheet
+//   ui/echo.js      Echo panel: long exposures of a run or a turn (render/echo.js)
 
 import { Viewer } from './render/viewer.js';
 import { INSTANT } from './realize/pipeline.js';
@@ -16,6 +17,7 @@ import { run, optimize, share, showMix, mixFromLast, setMixWeights } from './ui/
 import { buildPickers, setText, randomText, opsPart, FAMILY } from './ui/shape.js';
 import { bindExport } from './ui/export.js';
 import { bindVariations } from './ui/variations.js';
+import { bindEcho, showEcho } from './ui/echo.js';
 
 const $ = id => document.getElementById(id);
 
@@ -32,6 +34,7 @@ buildPickers();
 bindLook();
 bindExport();
 bindVariations();
+bindEcho();
 
 // ---------- shape ----------
 
@@ -91,6 +94,7 @@ function load(state) {
   $('p-matrix').value = st.steps.find(t => t.opt === 'spectral')?.matrix ?? 'adjacency';
   $('p-subgroup').value = st.steps.find(t => t.opt === 'symmetric')?.group ?? 'all';
   showLook();
+  showEcho();
   $('p-notation').value = st.text;
   run();
 }

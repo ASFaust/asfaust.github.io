@@ -403,6 +403,9 @@ export class Viewer {
   // ---------- view ----------
 
   resize() {
+    // not while a picture is being made at another size (setSize clears the canvas); the export
+    // calls this when it is done
+    if (this.exporting) return;
     const el = this.canvas.parentElement;
     const w = el.clientWidth, h = el.clientHeight;
     if (!w || !h) return;

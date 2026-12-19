@@ -13,8 +13,9 @@ import { showLook, showViews } from './look.js';
 const $ = id => document.getElementById(id);
 // the most edges the page will build; more makes the browser struggle
 export const MAX_EDGES = 120000;
-// set by the shape panel: shows the seed and named shape of a parsed string
-export const hooks = { parsed: () => {} };
+// set by other panels: parsed shows the seed and named shape of a parsed string (shape.js);
+// started and moved see every step start and every position update (the echo records them)
+export const hooks = { parsed: () => {}, started: () => {}, moved: () => {} };
 
 
 const workerURL = new URL('../realize/worker.js', import.meta.url);
@@ -82,11 +83,13 @@ export function run() {
       showLook();
     } else if (m.type === 'start') {
       setRunning(st.steps.find(t => t.id === m.id) || { id: m.id, opt: 'built' });
+      hooks.started(running, positions);
       err0 = null;
       if (!INSTANT.includes(running.opt)) $('mode-note').textContent = LABEL[running.opt] + '…';
       else if (running.opt === 'spectral') $('mode-note').textContent = 'Computing the eigenvectors…';
     } else if (m.type === 'pos') {
       positions = m.pos;
+      hooks.moved(positions);
       showPositions();
       if (running && !INSTANT.includes(running.opt)) progress(progressOf(running.opt, m));
     } else if (m.type === 'done') {

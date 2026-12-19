@@ -461,6 +461,97 @@
         </div>
       </details>
 
+      <details>
+        <summary>Echo</summary>
+        <div class="params">
+          <div class="param wide">
+            <small>a long exposure: many moments of the shape in one picture, for posters</small>
+            <div class="seg" id="p-echosource" role="radiogroup" aria-label="Echo of">
+              <button type="button" data-v="run" title="The frames of the last optimizer step">Last optimizer run</button>
+              <button type="button" data-v="turn" title="The shape turning">Turning</button>
+            </div>
+            <div class="note" id="echo-recorded" data-echo="run"></div>
+          </div>
+          <div class="param" data-echo="turn">
+            <label for="p-echoangle"><span>Turn through</span><span id="v-echoangle"></span></label>
+            <small>round the vertical; in a symmetric view the camera goes round instead</small>
+            <input type="range" id="p-echoangle" min="1" max="720" step="1">
+          </div>
+          <div class="param">
+            <label for="p-echoframes"><span>Frames</span><span id="v-echoframes"></span></label>
+            <input type="range" id="p-echoframes" min="2" max="400" step="1">
+          </div>
+          <div class="param" data-echo="run">
+            <label for="p-echospacing"><span>Spacing</span></label>
+            <small>optimizers move fast at first: by change spreads the frames over the movement</small>
+            <select id="p-echospacing">
+              <option value="change">Even in change</option>
+              <option value="time">Even in time</option>
+            </select>
+          </div>
+          <div class="param">
+            <label for="p-echoblend"><span>Blend</span></label>
+            <small>how the frames add up</small>
+            <select id="p-echoblend">
+              <option value="over">Over (onion skin)</option>
+              <option value="add">Add (light painting, on dark)</option>
+              <option value="lighten">Lighten</option>
+              <option value="darken">Darken</option>
+              <option value="average">Average</option>
+              <option value="difference">Difference (the motion)</option>
+            </select>
+          </div>
+          <div class="param" data-echo="opacity">
+            <label for="p-echoopacity"><span>Opacity</span><span id="v-echoopacity"></span></label>
+            <small>of each frame</small>
+            <input type="range" id="p-echoopacity" min="0.01" max="1" step="0.01">
+          </div>
+          <div class="param" data-echo="gain">
+            <label for="p-echogain"><span>Gain</span><span id="v-echogain"></span></label>
+            <small>how much each frame adds</small>
+            <input type="range" id="p-echogain" min="0" max="1" step="0.001">
+          </div>
+          <div class="param">
+            <label for="p-echomask"><span>Mask</span></label>
+            <small>keep the trail only inside or outside the last frame's shape</small>
+            <select id="p-echomask">
+              <option value="none">None</option>
+              <option value="inside">Inside the last shape</option>
+              <option value="outside">Outside the last shape</option>
+            </select>
+          </div>
+          <div class="param check">
+            <label><input type="checkbox" id="p-echolast"> <span>Last frame on top</span></label>
+          </div>
+          <div class="param check wide">
+            <label><input type="checkbox" id="p-echotint"> <span>Colour over time</span></label>
+          </div>
+          <div class="param" data-echo="tint">
+            <label for="p-echohue"><span>Start hue</span><span id="v-echohue"></span></label>
+            <input type="range" id="p-echohue" min="0" max="359" step="1">
+          </div>
+          <div class="param" data-echo="tint">
+            <label for="p-echorange"><span>Hue range</span><span id="v-echorange"></span></label>
+            <small>how far round the colour wheel from first frame to last</small>
+            <input type="range" id="p-echorange" min="-720" max="720" step="5">
+          </div>
+          <div class="param" data-echo="tint">
+            <label for="p-echostrength"><span>Strength</span><span id="v-echostrength"></span></label>
+            <small>0 keeps the frames' own colours</small>
+            <input type="range" id="p-echostrength" min="0" max="1" step="0.05">
+          </div>
+          <div class="param wide">
+            <div class="row export-row">
+              <button id="echo-preview" type="button">Preview</button>
+              <button id="echo-save" type="button">Render &amp; save PNG</button>
+            </div>
+            <small>saves at the Export panel's image size; the background is the scene's</small>
+            <div class="note" id="echo-note"></div>
+            <img id="echo-image" class="echo-image hidden" alt="Echo preview">
+          </div>
+        </div>
+      </details>
+
       <details open>
         <summary>Export</summary>
         <div class="params">

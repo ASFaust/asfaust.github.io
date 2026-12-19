@@ -32,8 +32,8 @@ Then: "yeah actually build all of those operator and echo posters you suggested.
 | ID | item | done when |
 |---|---|---|
 | C1 | **Built 2026-12-19**, owner to try. Iridescent variations sheet (*Try variations…*). | The owner finds a setting he likes with it. |
-| C2 | Echo of an optimizer run: accumulated frames, blend modes, colour over time, mask. | A print-size echo from the page. |
-| C3 | Echo of the shape turning. | As C2. |
+| C2 | **Built 2026-12-19** (the Echo panel). Echo of an optimizer run: accumulated frames, blend modes, colour over time, mask. | A print-size echo from the page. |
+| C3 | **Built 2026-12-19** (the Echo panel). Echo of the shape turning. | As C2. |
 | C4 | Operator graph poster: arrows labelled by operator, equal shapes merged, radial / tree / rows layouts. | An SVG poster. |
 | C5 | Dual pairs poster. | An SVG poster. |
 | C6 | Periodic table poster (seeds × operators). | An SVG poster. |

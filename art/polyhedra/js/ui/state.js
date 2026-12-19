@@ -5,6 +5,7 @@
 import { NUM, ONE, stepsText, parseSteps } from '../realize/chain.js';
 import { BODIES, COLOURINGS, INKS, LINES } from '../render/viewer.js';
 import { GROUNDS, LIGHT_NAMES } from '../render/stage.js';
+import { BLENDS, MASKS } from '../render/echo.js';
 import { MATERIALS } from '../render/surface.js';
 import { PALETTES, isHex } from '../render/palettes.js';
 
@@ -28,6 +29,10 @@ export const DEFAULTS = {
   // Scene: background, ground, light, camera
   bg: '', grain: 0, ground: 'none', lift: 0, light: 'soft', inner: 0, fog: 0,
   orient: 'free', elev: 0, azim: 0, fov: 30, blur: 0, focus: 0.5, spin: false,
+  // Echo (posters C2, C3): source, frames, spacing, blend, opacity, gain, colour over time (on,
+  // start hue, range in degrees, strength), mask, last on top, turn angle
+  echoSource: 'run', echoFrames: 40, echoSpacing: 'change', echoBlend: 'over', echoOpacity: 0.15, echoGain: 0.1,
+  echoTint: false, echoHue: 20, echoRange: 300, echoStrength: 0.8, echoMask: 'none', echoLast: true, echoAngle: 30,
 };
 
 // the short keys of the URL
@@ -40,6 +45,8 @@ export const KEYS = {
   edge: 'e', lines: 'ln', depthWidth: 'ed', hidden: 'hid', ink: 'ink',
   bg: 'bg', grain: 'gn', ground: 'gr', lift: 'lift', light: 'li', inner: 'in', fog: 'fog',
   orient: 'or', elev: 'el', azim: 'az', fov: 'fov', blur: 'dof', focus: 'fo', spin: 'spin',
+  echoSource: 'xs', echoFrames: 'xn', echoSpacing: 'xsp', echoBlend: 'xb', echoOpacity: 'xo', echoGain: 'xg',
+  echoTint: 'xt', echoHue: 'xh', echoRange: 'xr', echoStrength: 'xa', echoMask: 'xm', echoLast: 'xl', echoAngle: 'xang',
 };
 
 // What only some bodies can be: the soft and tube forms take one colour, and neither glass nor the
@@ -100,6 +107,19 @@ export function sanitize(s) {
     blur: NUM(s.blur, 0, MAX_BLUR, DEFAULTS.blur),
     focus: NUM(s.focus, 0, 1, DEFAULTS.focus),
     spin: typeof s.spin === 'boolean' ? s.spin : DEFAULTS.spin,
+    echoSource: ONE(s.echoSource, ['run', 'turn'], DEFAULTS.echoSource),
+    echoFrames: Math.round(NUM(s.echoFrames, 2, 400, DEFAULTS.echoFrames)),
+    echoSpacing: ONE(s.echoSpacing, ['time', 'change'], DEFAULTS.echoSpacing),
+    echoBlend: ONE(s.echoBlend, BLENDS, DEFAULTS.echoBlend),
+    echoOpacity: NUM(s.echoOpacity, 0.01, 1, DEFAULTS.echoOpacity),
+    echoGain: NUM(s.echoGain, 0.005, 2, DEFAULTS.echoGain),
+    echoTint: typeof s.echoTint === 'boolean' ? s.echoTint : DEFAULTS.echoTint,
+    echoHue: Math.round(NUM(s.echoHue, 0, 359, DEFAULTS.echoHue)),
+    echoRange: Math.round(NUM(s.echoRange, -720, 720, DEFAULTS.echoRange)),
+    echoStrength: NUM(s.echoStrength, 0, 1, DEFAULTS.echoStrength),
+    echoMask: ONE(s.echoMask, MASKS, DEFAULTS.echoMask),
+    echoLast: typeof s.echoLast === 'boolean' ? s.echoLast : DEFAULTS.echoLast,
+    echoAngle: Math.round(NUM(s.echoAngle, 1, 720, DEFAULTS.echoAngle)),
   });
 }
 
