@@ -40,10 +40,18 @@ const SHOW = {
   focus: s => s.blur > 0,
 };
 
-// The sliders: [id, key, shown value]. The depth of field's slider is the square root of the
-// opening, so that small openings get most of its travel.
+// Tiles are often very thin, so the thickness slider is logarithmic: from THIN to 1 edge length,
+// each step the same factor thicker; its far left is flat. Detach goes as the square, so small
+// gaps get most of the travel.
+const THIN = 0.002, MAX_GAP = 0.6;
+const toThick = p => (p <= 0 ? 0 : +(THIN * (1 / THIN) ** p).toPrecision(3));
+const fromThick = v => (v <= 0 ? 0 : Math.max(0.001, Math.log(v / THIN) / Math.log(1 / THIN)));
+
+// The sliders: [id, key, shown value, slider → value, value → slider]. The depth of field's
+// slider is the square root of the opening, so that small openings get most of its travel.
 const SLIDERS = [
-  ['p-gap', 'gap', offOr(2)], ['p-thick', 'thick', v => (v ? v.toFixed(2) : 'flat')],
+  ['p-gap', 'gap', offOr(3), v => +(MAX_GAP * v * v).toFixed(4), v => Math.sqrt(v / MAX_GAP)],
+  ['p-thick', 'thick', v => (v ? (v < 0.1 ? v.toPrecision(2) : v.toFixed(2)) : 'flat'), toThick, fromThick],
   ['p-tubewidth', 'tubeWidth', fixed(2)], ['p-tubesmooth', 'tubeSmooth', fixed(0)], ['p-core', 'core', offOr(2)],
   ['p-rough', 'rough', fixed(2)], ['p-sss', 'sss', offOr(2)], ['p-ior', 'ior', fixed(2)], ['p-glow', 'glow', fixed(2)],
   ['p-ibands', 'iriBands', fixed(2)], ['p-spec', 'spec', offOr(2)], ['p-filmband', 'filmBand', fixed(1)],

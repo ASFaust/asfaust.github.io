@@ -197,12 +197,12 @@
           <div class="param" data-show="detach">
             <label for="p-gap"><span>Detach</span><span id="v-gap"></span></label>
             <small>shrinks every face, so each is a tile of its own</small>
-            <input type="range" id="p-gap" min="0" max="0.6" step="0.02">
+            <input type="range" id="p-gap" min="0" max="1" step="0.001">
           </div>
           <div class="param" data-show="thick">
             <label for="p-thick"><span>Thickness</span><span id="v-thick"></span></label>
-            <small>the tiles as slabs, in edge lengths; 0 flat</small>
-            <input type="range" id="p-thick" min="0" max="1" step="0.05">
+            <small>the tiles as slabs, in edge lengths, from 0.002 to 1; far left flat</small>
+            <input type="range" id="p-thick" min="0" max="1" step="0.001">
           </div>
           <div class="param" data-show="tubes">
             <label for="p-tubewidth"><span>Width</span><span id="v-tubewidth"></span></label>
