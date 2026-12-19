@@ -12,7 +12,7 @@ Given by the owner on 2026-12-19, to work on overnight; one session works throug
 
 | ID | item | done when |
 |---|---|---|
-| R23 | **Grain without stripes.** "the noise is correlated when you select a grainy background. that's bad", "slightly tilted vertical stripes". → [R10](rendering.md#r10-paper-finish) | `tests/grain.mjs` passes and the old grain fails it. |
+| ~~R23~~ | **Done 2026-12-19.** **Grain without stripes.** "the noise is correlated when you select a grainy background. that's bad", "slightly tilted vertical stripes". → [R10](rendering.md#r10-paper-finish) | `tests/grain.mjs` passes and the old grain fails it. |
 | U2 | **No hidden controls per look.** "when you select a style preset, some sliders etc are hidden, that's a stupid feature that i want removed". | Choosing a look hides nothing. |
 | U3 | **Redesign Appearance and Scene.** "the style UI is bloated af. the overall UX for style and scene needs a rework … you can redesign and streamline the whole UI. but honestly, the graph and realization parts of the right panel are all right already. i think overall the concept of "material" makes more sense, which then decides which sliders are visible. idk, maybe also or instead other abstractions, id like a subagent reviewed design from you for this page". So: a written design, reviewed by a subagent, then built; Shape and Realization stay as they are. → [ui.md](ui.md) | Design doc with the review; built; renders of every former look still reachable. |
 | R24 | **Focus range follows the shape.** "depth of field focal point slider should always go from nearest point to farthest point of the polyhedron. that needs to be computed live based on fov and perspective and the 3d shape and whatnot". | Focus 0 is sharp at the shape's nearest point, 1 at its farthest, for any view, zoom, field of view and orientation. |
@@ -66,6 +66,8 @@ The owner has mostly stopped looking for new artsy optimizers (2026-10-23). The 
 
 ## Done
 
+- **2026-12-19.** R23 Grain without stripes: integer hash, round specks, gradient-noise mottle (`js/render/grain.js`); `tests/grain.mjs` checks for a direction. → [R10](rendering.md#r10-paper-finish)
+- **2026-12-19.** P1, first step: the modules in `js/graph`, `js/realize`, `js/render`, `js/ui`; every render unchanged (`tests/shots.mjs`, `tests/compare.py`).
 - **2026-10-24.** O1 Symmetric random start: random points made exactly symmetric under a chosen subgroup (all, rotations, round a face or vertex), kept by the optimizers after it; 36 sample renders and findings shown to the owner. → [realization/README.md](realization/README.md#goal-b-artsy-shapes)
 - **2026-10-24.** R1 Looks: a Look menu with eleven looks (paper, mathy, sculpture, tiles, glass, iridescent, godrays, tubes, glowing lines, soft, plus custom), each with only its controls; Tone (the site's OKLCh picker), Subsurface, Refraction, Light inside, Fog, Form, Tube width, Rounding, Glow, Metal, Inset. Approved by the owner; no preset left unused; old URLs dropped by the owner. The Examples menu is now Favourites, at the top of Shape. → [R1](rendering.md#r1-looks-instead-of-materials--palettes--styles)
 - **2026-10-23.** X1 self-intersection test (`js/selfx.js`, `selfX` in `metrics()`), calibrated: 0 on every catalogue shape, many on stellations; X2 survey harness (`tests/survey.mjs`, CSV or JSON, optional screenshots). → [exploration.md](exploration.md#tools)
