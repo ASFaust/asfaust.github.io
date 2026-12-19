@@ -21,6 +21,19 @@ Given by the owner on 2026-12-19, to work on overnight; one session works throug
 | ~~P1~~ | **Done 2026-12-19.** **File structure.** "this project is getting pretty big. for your and my sanity it might be better to split it into a sensible file structure for more manageable development." | `main.js` only wires the panels; no module over ~500 lines without a reason. |
 | ~~P2~~ | **Done 2026-12-19.** **Documentation structure.** "set up a documentation structure if none is yet set up … regarding documentation and development style you have free rein". | docs/README.md says how to develop and test; every new module documented. |
 
+## Posters for Christmas (C): from 2026-12-19
+
+The owner, 2026-12-19: "i am planning to gift some prints of those, maybe as posters in a collage or arrangement, for Christmas. i need to refine the iridescent shader, mostly just playing with the sliders, it has a lot of those. do you have some ideas for collages? a few years ago i made a 3x3 collage which showed how a cube got several operators applied and changed over time. i made it a poster. "conway polyhedron operators" on top and the operator under each evolution of the cube. maybe a star or a tree instead of a sequence? arrows from an initial shape either in the middle or from the top or bottom to derived shapes. sometimes even merging when dual-op is the same as op-dual", and: "an artsy one could also be an echo of an optimization run. meaning: a transparent overlay of how the shape evolves under a shape optimizer over time. different temporal accumulations such as transparency, add, diff, mask, etc, maybe with color changing over time as an option, could look nice. or instead of an optimization, maybe just how a shape is turning."
+
+Print size: A2 at 300 dpi is about 4961 × 7016 px; text as vector (SVG), pictures from Blender.
+
+| ID | item | done when |
+|---|---|---|
+| C1 | **Iridescent variations sheet**: a grid of random iridescent settings; clicking one adopts it and the next grid varies round it. For tuning the film without the sliders. | The owner finds a setting he likes with it. |
+| C2 | **Echo render**: many frames of an optimizer run (or of the shape turning) accumulated into one picture: alpha (onion skin), add (light painting on dark), max, min, difference, mask; optional colour over time (hue ramp). | Accumulated pictures at print size from the page. |
+| C3 | **Operator graph poster**: a seed in the middle or at the top, shapes one and two operators away, arrows labelled with the operator, equal shapes merged (found by graph isomorphism, e.g. td = dk, da = j, ad = a, aa = e); layouts radial, tree, or rows by face count; title and labels as SVG. | An SVG poster with high-resolution renders. |
+| C4 | Other poster ideas, not started: dual pairs mirrored round a "d" axis; a periodic table (seeds × operators); one graph's spectral starts 1–16 in a grid; a morph strip (truncation depth from cube through cuboctahedron to octahedron). | Owner picks. |
+
 ## Rendering (R): [rendering.md](rendering.md)
 
 Suggested start: R21 (the owner tests RT; R20 and R22 are in); O1 is in; X8 is next.
