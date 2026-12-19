@@ -4,7 +4,22 @@ The only task list. Every item has an ID, says why it exists, where to start, an
 
 When you finish an item: move it to *Done* with the date and one line; put the findings, including negative results, in the linked doc; fix anything stale you noticed. When the owner raises something new, add it here with an ID in the right track, and the details in a topic doc.
 
-**Tracks, in the owner's order of priority (2026-10-23):** Rendering (R) is the next big task. Examples (U1) is done. Exploration (X) is a separate research project. Optimizers (O) are mostly paused. Goal A (A) and low priority (L) are leftovers.
+**The owner's list of 2026-12-19 comes first** (the section below). **Tracks, in the owner's order of priority (2026-10-23):** Rendering (R) is the next big task. Examples (U1) is done. Exploration (X) is a separate research project. Optimizers (O) are mostly paused. Goal A (A) and low priority (L) are leftovers.
+
+## Owner's list of 2026-12-19 (U, P, R): in progress
+
+Given by the owner on 2026-12-19, to work on overnight; one session works through it on the branch `polyhedra-ui-rework`. The owner's words are quoted. Every item moves to *Done* with a line when finished.
+
+| ID | item | done when |
+|---|---|---|
+| R23 | **Grain without stripes.** "the noise is correlated when you select a grainy background. that's bad", "slightly tilted vertical stripes". → [R10](rendering.md#r10-paper-finish) | `tests/grain.mjs` passes and the old grain fails it. |
+| U2 | **No hidden controls per look.** "when you select a style preset, some sliders etc are hidden, that's a stupid feature that i want removed". | Choosing a look hides nothing. |
+| U3 | **Redesign Appearance and Scene.** "the style UI is bloated af. the overall UX for style and scene needs a rework … you can redesign and streamline the whole UI. but honestly, the graph and realization parts of the right panel are all right already. i think overall the concept of "material" makes more sense, which then decides which sliders are visible. idk, maybe also or instead other abstractions, id like a subagent reviewed design from you for this page". So: a written design, reviewed by a subagent, then built; Shape and Realization stay as they are. → [ui.md](ui.md) | Design doc with the review; built; renders of every former look still reachable. |
+| R24 | **Focus range follows the shape.** "depth of field focal point slider should always go from nearest point to farthest point of the polyhedron. that needs to be computed live based on fov and perspective and the 3d shape and whatnot". | Focus 0 is sharp at the shape's nearest point, 1 at its farthest, for any view, zoom, field of view and orientation. |
+| R25 | **Drawn edges blurred with depth of field.** "drawn edges arent blurred with FOV right now, they stay sharp" (meaning depth of field). Also in the fast view and in the Blender scene. | Lines blur like the faces behind them in RT, the fast view and Blender. |
+| R26 | **Blender scene export, tested.** "an "export blender scene" button. you can install blender to test it. i want to render some really high res versions of these and the browser RT is kinda slow for that". It existed (R22) but was hidden in the closed Export panel; make it easy to find and test it with a real Blender. | The button is in plain sight; the script renders every look in Blender 4.2 headless, matching the page. |
+| P1 | **File structure.** "this project is getting pretty big. for your and my sanity it might be better to split it into a sensible file structure for more manageable development." First step done 2026-12-19: modules in `js/graph`, `js/realize`, `js/render`, `js/ui`. Still to do: split `main.js` (UI) and `viewer.js`. | `main.js` only wires the panels; no module over ~500 lines without a reason. |
+| P2 | **Documentation structure.** "set up a documentation structure if none is yet set up … regarding documentation and development style you have free rein". `docs/` exists (README, backlog, topic docs); add a development guide (how to run, test, compare renders) and keep the docs in step. | docs/README.md says how to develop and test; every new module documented. |
 
 ## Rendering (R): [rendering.md](rendering.md)
 
