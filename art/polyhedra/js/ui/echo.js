@@ -1,12 +1,13 @@
-// The Echo panel (posters C2, C3, docs/posters.md): a long exposure of the last optimizer run or
-// of the shape turning, rendered by render/echo.js. The page records every position update of the
-// last step that ran (from its start), so any optimizer click can be echoed afterwards; the
-// settings are in the URL (keys x…), the recording is not (replaying the chain repeats it).
+// The Echo panel (posters C2, C3, docs/posters.md): a long exposure of the last optimizer run, or
+// of the shape turning, moving or growing, rendered by render/echo.js. The page records the last
+// step that ran (from its start): while the panel is open, every round of it (the worker's fine
+// mode), else every update the page draws. The settings are in the URL (keys x…), the recording
+// is not (replaying the chain repeats it).
 
 import * as THREE from '../../vendor/three.module.min.js';
 import { st, viewer, writeHash } from './state.js';
 import { stageBackground } from './look.js';
-import { hooks, positions } from './realize.js';
+import { hooks, positions, setFine, replayLast } from './realize.js';
 import { echo } from '../render/echo.js';
 import { oklchLinear } from '../render/colour.js';
 import { download } from '../render/export.js';
@@ -18,21 +19,30 @@ const PREVIEW = 720;
 
 // ---------- recording ----------
 
-let recorded = [], label = '';
+// Past MAX_RECORDED frames every other one is dropped and from then on only every stride-th kept,
+// so a long run is kept whole at a coarser step.
+let recorded = [], label = '', stride = 1, skipped = 0;
 hooks.started = (step, pos) => {
   recorded = pos ? [pos.slice()] : [];
   label = step?.opt || '';
+  stride = 1; skipped = 0;
   showRecording();
 };
-hooks.moved = pos => {
-  if (recorded.length < MAX_RECORDED) recorded.push(pos.slice());
-  else recorded[recorded.length - 1] = pos.slice();
+function keep(p) {
+  if (++skipped < stride) return;
+  skipped = 0;
+  recorded.push(p);
+  if (recorded.length >= MAX_RECORDED) { recorded = recorded.filter((_, i) => i % 2 === 0); stride *= 2; }
+}
+hooks.moved = (pos, trail) => {
+  if (trail) for (const p of trail) keep(p);
+  else keep(pos.slice());
   showRecording();
 };
 
 function showRecording() {
   const n = recorded.length;
-  $('echo-recorded').textContent = n > 1 ? `Recorded: ${n} frames of the last step (${label}).` : 'Nothing recorded yet: run an optimizer (Realization), then come back.';
+  $('echo-recorded').textContent = n > 1 ? `Recorded: ${n} frames of the last step (${label}).` : 'Nothing recorded yet: run an optimizer (Realization), or run the last step again.';
 }
 
 // A frame's shape as a unit: centred and scaled to mean radius 1, so that frames compare by how
@@ -46,24 +56,37 @@ function normalised(p) {
   return Float32Array.from(p, (x, i) => (x - c[i % 3]) / r);
 }
 
-// count indices into the recording: evenly in time, or evenly by how much the shape changed
+// The frames' places in the recording, as fractional indices (a frame between two recorded ones is
+// interpolated): evenly in time, or evenly by how much the shape changed. Optimizers move a lot in
+// the first rounds and hardly at all near the end, so even in time bunches the frames at the end;
+// even in change spreads them over the movement.
 function pick(count, spacing) {
-  const n = recorded.length;
-  if (spacing === 'time' || n < 3) return Array.from({ length: count }, (_, i) => Math.round(i * (n - 1) / Math.max(1, count - 1)));
+  const n = recorded.length, last = n - 1;
+  if (spacing === 'time' || n < 3) return Array.from({ length: count }, (_, i) => i * last / Math.max(1, count - 1));
   const units = recorded.map(normalised), along = [0];
   for (let i = 1; i < n; i++) {
     let d = 0;
     for (let k = 0; k < units[i].length; k++) d += (units[i][k] - units[i - 1][k]) ** 2;
     along.push(along[i - 1] + Math.sqrt(d));
   }
-  const total = along[n - 1] || 1, out = [];
+  const total = along[last] || 1, out = [];
   let j = 0;
   for (let i = 0; i < count; i++) {
     const want = total * i / Math.max(1, count - 1);
-    while (j < n - 1 && along[j] < want) j++;
-    out.push(j);
+    while (j < last - 1 && along[j + 1] < want) j++;
+    const span = along[j + 1] - along[j];
+    out.push(Math.min(last, j + (span > 0 ? Math.min(1, Math.max(0, (want - along[j]) / span)) : 0)));
   }
   return out;
+}
+
+// the recording at a fractional index
+function at(x) {
+  const j = Math.min(recorded.length - 1, Math.floor(x)), f = x - j, a = recorded[j];
+  if (f <= 0 || j + 1 >= recorded.length) return a;
+  const b = recorded[j + 1], p = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) p[i] = a[i] + f * (b[i] - a[i]);
+  return p;
 }
 
 // the colour of a time t in [0, 1], as display (sRGB) values
@@ -72,23 +95,44 @@ const hueAt = t => oklchLinear(0.72, 0.16, st.echoHue + st.echoRange * t).map(to
 
 // ---------- rendering ----------
 
-async function render(size) {
+// renders the echo at size (also for tests/echo.mjs); null when there is nothing to echo
+export async function render(size) {
   const s = st, count = s.echoFrames;
   const run = s.echoSource === 'run';
   if (run && recorded.length < 2) { showRecording(); return null; }
   const idx = run ? pick(count, s.echoSpacing) : null;
-  const o = viewer.opts, free = viewer.free.clone(), azim = o.azim, symmetric = !!viewer.view();
+  const o = viewer.opts, free = viewer.free.clone(), azim = o.azim, zoom = viewer.zoom, symmetric = !!viewer.view();
+  // moving and growing need room: the camera backs off so the whole path is in the picture
+  if (s.echoSource === 'move') viewer.zoom = zoom * (1 + s.echoDist / 2);
+  if (s.echoSource === 'scale') viewer.zoom = zoom * Math.max(1, s.echoScale);
   const btns = [$('echo-preview'), $('echo-save')];
   btns.forEach(b => { b.disabled = true; });
   try {
     return await echo(viewer, {
       size, count,
       frame: i => {
-        if (run) { viewer.setPositions(recorded[idx[i]]); return; }
-        const a = s.echoAngle * i / count;
-        // in a symmetric view the camera goes round, else the shape turns about the vertical
-        if (symmetric) o.azim = azim + a;
-        else { viewer.free.copy(free); viewer.rotate(new THREE.Vector3(0, 1, 0), a * DEG); }
+        const t = i / Math.max(1, count - 1);
+        viewer.group.scale.setScalar(1);
+        if (run) { viewer.setPositions(at(idx[i])); return; }
+        if (s.echoSource === 'turn') {
+          const a = s.echoAngle * i / count;
+          // in a symmetric view the camera goes round, else the shape turns about the vertical
+          if (symmetric) o.azim = azim + a;
+          else { viewer.free.copy(free); viewer.rotate(new THREE.Vector3(0, 1, 0), a * DEG); }
+          return;
+        }
+        viewer.orient();
+        if (s.echoSource === 'move') {
+          // along a direction in the picture, centred on where the shape is
+          viewer.placeCamera(1);
+          const right = new THREE.Vector3().setFromMatrixColumn(viewer.camera.matrixWorld, 0);
+          const up = new THREE.Vector3().setFromMatrixColumn(viewer.camera.matrixWorld, 1);
+          const d = s.echoDist * (t - 0.5), a = s.echoDir * DEG;
+          viewer.group.position.addScaledVector(right, d * Math.cos(a)).addScaledVector(up, d * Math.sin(a));
+        } else {
+          // from its size to echoScale times it, evenly in the logarithm (each step the same factor)
+          viewer.group.scale.setScalar(s.echoScale ** t);
+        }
       },
       blend: s.echoBlend, opacity: s.echoOpacity, gain: s.echoGain,
       tint: s.echoTint ? i => hueAt(i / Math.max(1, count - 1)) : null, tintAmount: s.echoStrength,
@@ -99,6 +143,8 @@ async function render(size) {
     btns.forEach(b => { b.disabled = false; });
     $('echo-note').textContent = '';
     o.azim = azim;
+    viewer.zoom = zoom;
+    viewer.group.scale.setScalar(1);
     viewer.free.copy(free);
     viewer.orient();
     if (positions) viewer.setPositions(positions);
@@ -116,11 +162,17 @@ const SLIDERS = [
   ['p-echorange', 'echoRange', v => v + '°'],
   ['p-echostrength', 'echoStrength', v => v.toFixed(2)],
   ['p-echoangle', 'echoAngle', v => v + '°'],
+  ['p-echodist', 'echoDist', v => v.toFixed(2)],
+  ['p-echodir', 'echoDir', v => v + '°'],
+  // the end size on a log scale: from 0.02 to 5 times
+  ['p-echoscale', 'echoScale', v => '× ' + v.toPrecision(2), p => +(0.02 * 250 ** p).toPrecision(3), v => Math.log(v / 0.02) / Math.log(250)],
 ];
 const SELECTS = [['p-echospacing', 'echoSpacing'], ['p-echoblend', 'echoBlend'], ['p-echomask', 'echoMask']];
 const SHOW = {
   run: s => s.echoSource === 'run',
   turn: s => s.echoSource === 'turn',
+  move: s => s.echoSource === 'move',
+  scale: s => s.echoSource === 'scale',
   opacity: s => s.echoBlend === 'over',
   gain: s => s.echoBlend === 'add' || s.echoBlend === 'difference',
   tint: s => s.echoTint,
@@ -148,6 +200,11 @@ export function bindEcho() {
   $('p-echosource').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { st.echoSource = b.dataset.v; changed(); } });
   $('p-echotint').addEventListener('input', () => { st.echoTint = $('p-echotint').checked; changed(); });
   $('p-echolast').addEventListener('input', () => { st.echoLast = $('p-echolast').checked; changed(); });
+  // every round recorded while the panel is open
+  const panel = $('echo-panel');
+  panel.addEventListener('toggle', () => setFine(panel.open));
+  setFine(panel.open);
+  $('echo-replay').addEventListener('click', () => { if (!replayLast()) $('echo-recorded').textContent = 'No step to run again (or one is running).'; });
   $('echo-preview').addEventListener('click', async () => {
     const blob = await render(PREVIEW);
     if (!blob) return;

@@ -33,6 +33,7 @@ export const DEFAULTS = {
   // start hue, range in degrees, strength), mask, last on top, turn angle
   echoSource: 'run', echoFrames: 40, echoSpacing: 'change', echoBlend: 'over', echoOpacity: 0.15, echoGain: 0.1,
   echoTint: false, echoHue: 20, echoRange: 300, echoStrength: 0.8, echoMask: 'none', echoLast: true, echoAngle: 30,
+  echoDist: 2, echoDir: 0, echoScale: 0.2,
 };
 
 // the short keys of the URL
@@ -47,6 +48,7 @@ export const KEYS = {
   orient: 'or', elev: 'el', azim: 'az', fov: 'fov', blur: 'dof', focus: 'fo', spin: 'spin',
   echoSource: 'xs', echoFrames: 'xn', echoSpacing: 'xsp', echoBlend: 'xb', echoOpacity: 'xo', echoGain: 'xg',
   echoTint: 'xt', echoHue: 'xh', echoRange: 'xr', echoStrength: 'xa', echoMask: 'xm', echoLast: 'xl', echoAngle: 'xang',
+  echoDist: 'xd', echoDir: 'xdir', echoScale: 'xsc',
 };
 
 // What only some bodies can be: the soft and tube forms take one colour, and neither glass nor the
@@ -107,7 +109,7 @@ export function sanitize(s) {
     blur: NUM(s.blur, 0, MAX_BLUR, DEFAULTS.blur),
     focus: NUM(s.focus, 0, 1, DEFAULTS.focus),
     spin: typeof s.spin === 'boolean' ? s.spin : DEFAULTS.spin,
-    echoSource: ONE(s.echoSource, ['run', 'turn'], DEFAULTS.echoSource),
+    echoSource: ONE(s.echoSource, ['run', 'turn', 'move', 'scale'], DEFAULTS.echoSource),
     echoFrames: Math.round(NUM(s.echoFrames, 2, 400, DEFAULTS.echoFrames)),
     echoSpacing: ONE(s.echoSpacing, ['time', 'change'], DEFAULTS.echoSpacing),
     echoBlend: ONE(s.echoBlend, BLENDS, DEFAULTS.echoBlend),
@@ -120,6 +122,9 @@ export function sanitize(s) {
     echoMask: ONE(s.echoMask, MASKS, DEFAULTS.echoMask),
     echoLast: typeof s.echoLast === 'boolean' ? s.echoLast : DEFAULTS.echoLast,
     echoAngle: Math.round(NUM(s.echoAngle, 1, 720, DEFAULTS.echoAngle)),
+    echoDist: NUM(s.echoDist, 0.05, 8, DEFAULTS.echoDist),
+    echoDir: Math.round(NUM(s.echoDir, 0, 359, DEFAULTS.echoDir)),
+    echoScale: NUM(s.echoScale, 0.02, 5, DEFAULTS.echoScale),
   });
 }
 

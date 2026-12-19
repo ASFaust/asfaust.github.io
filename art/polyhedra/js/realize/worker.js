@@ -9,6 +9,11 @@
 //      { type: 'goto', id }                        stop what is running, go back to the shape
 //                                                  after step id (0: as built)
 //      { type: 'prune', text, maxEdges, steps }    find a shorter chain giving the same shape
+//      { type: 'replay', id, step }                go back to the shape after step id, then run
+//                                                  step from there (the echo records it again)
+//      { type: 'fine', on }                        with on, every 'pos' also carries trail: the
+//                                                  positions after every round since the last one
+//                                                  (the echo records them, docs/posters.md)
 // A step is { id, opt, regularity, pointedness, weights, flags, keep, seed, index, matrix, it }:
 // opt is one of OPTIMIZERS, 'shake' (move the vertices a little, from seed) or an init, 'built'
 // (back to the positions as built), 'random' (random positions from seed) or 'spectral' (the
@@ -20,7 +25,7 @@
 //      { type: 'mesh', fv, fo, ftags, ... }         the faces, once
 //      { type: 'symmetry', group, order, faceOrbit, nFaceOrbits, views }
 //      { type: 'start', id }                        a step starts
-//      { type: 'pos', pos, it, err, moved }         positions as the step moves them, repeatedly
+//      { type: 'pos', pos, it, err, moved, trail }  positions as the step moves them, repeatedly
 //      { type: 'done', id, it, err, stopped }       a step finished, or was stopped after it rounds;
 //                                                   stellate adds density;
 //                                                   a spectral init adds spectral: { index, count,
@@ -43,7 +48,7 @@ const sendPos = (P, extra) => { const pos = Float32Array.from(P.pos); post({ typ
 let S = null;
 // the state after each step, by id, so that the page can go back to it at once; 0 is as built
 let states = new Map();
-let queue = [], busy = false, interrupt = false;
+let queue = [], busy = false, interrupt = false, fine = false;
 
 // Runs the queued steps one after another. A message arriving in between frames sets interrupt and
 // replaces the queue; the running step then reports how far it got.
@@ -78,8 +83,12 @@ async function runQueue() {
     let stopped = false;
     while (!R.done && R.it < limit) {
       const t0 = performance.now();
-      while (performance.now() - t0 < FRAME_MS && !R.done && R.it < limit) R.step();
-      sendPos(S.P, { it: R.it, err: R.err, moved: R.moved });
+      const trail = fine ? [] : null;
+      while (performance.now() - t0 < FRAME_MS && !R.done && R.it < limit) {
+        R.step();
+        if (trail) trail.push(Float32Array.from(S.P.pos));
+      }
+      sendPos(S.P, { it: R.it, err: R.err, moved: R.moved, ...(trail ? { trail } : {}) });
       // let the message go out, and any new request in, before the next stretch
       await new Promise(r => setTimeout(r, 0));
       if (interrupt) { interrupt = false; stopped = true; break; }
@@ -100,7 +109,9 @@ self.onmessage = e => {
   const m = e.data;
   if (m.type === 'run') return request([m.step]);
   if (m.type === 'stop') return request([]);
+  if (m.type === 'fine') { fine = !!m.on; return; }
   if (m.type === 'goto') return request([{ opt: 'goto', id: m.id }]);
+  if (m.type === 'replay') return request([{ opt: 'goto', id: m.id }, m.step]);
   if (m.type === 'prune') {
     try {
       const T = new Session(m.text, { maxEdges: m.maxEdges });

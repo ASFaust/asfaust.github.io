@@ -6,6 +6,7 @@ import { st, viewer, writeHash, consistent, MAX_SWATCHES, MAX_BLUR } from './sta
 import { PRESETS, preset } from './presets.js';
 import { paletteHex, linearOf } from '../render/palettes.js';
 import { FORM_MATERIALS } from '../render/surface.js';
+import { viewerOptions, paletteOf, STAGES } from './options.js';
 
 const $ = id => document.getElementById(id);
 const fixed = d => v => v.toFixed(d);
@@ -70,33 +71,16 @@ const SEGMENTS = [['p-body', 'body'], ['p-material', 'material']];
 // The scene's background: chosen, or else the theme's. It does not change with the theme once
 // chosen.
 export function background() { return st.bg || (document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'); }
-export function stageBackground() { return { dark: '#0f0f10', paper: '#f3efe6' }[background()] || '#ffffff'; }
+export function stageBackground() { return STAGES[background()]; }
 
 // the palette as hex strings, as many as the colouring needs (for the generated one)
 const paletteNow = () => paletteHex(st, Math.min(MAX_SWATCHES, viewer.classes()));
-// One colour (and the soft and tube forms) is the tone; otherwise the palette. The same array while
-// nothing changes, so that the viewer only recolours when it must.
+// The same array while nothing changes, so that the viewer only recolours when it must.
 let palKey = '', palLinear = null;
 function currentPalette() {
-  const s = st, one = s.body !== 'faces' || s.colouring === 'single';
-  const hex = one ? [s.tone] : paletteNow(), key = hex.join();
+  const hex = paletteOf(st, viewer.classes()), key = hex.join();
   if (key !== palKey) { palKey = key; palLinear = hex.map(linearOf); }
   return palLinear;
-}
-
-// the state as the viewer's options
-function viewerOptions() {
-  const s = st;
-  return {
-    body: s.body, gap: s.gap, thick: s.thick, tubeWidth: s.tubeWidth, tubeSmooth: s.tubeSmooth, inset: s.core,
-    material: s.material, rough: s.rough, sss: s.sss, ior: s.ior, glow: s.glow, spec: s.spec,
-    iri: { bands: s.iriBands, angle: s.iriAngle, holo: s.iriHolo, cycles: s.iriCycles }, filmBand: s.filmBand, hue: s.hue, chroma: s.chroma,
-    colouring: s.body !== 'faces' ? 'single' : s.colouring, palette: currentPalette(),
-    edge: s.edge, lines: s.lines, depthWidth: s.depthWidth, hidden: s.hidden, ink: s.ink,
-    grain: s.grain, stage: stageBackground(), dark: background() === 'dark',
-    ground: s.ground, lift: s.lift, light: s.light, inner: s.inner, fog: s.fog,
-    orient: s.orient, elev: s.elev, azim: s.azim, fov: s.fov, blur: s.blur, focus: s.focus, spin: s.spin,
-  };
 }
 
 // Shows the state in the controls and sends it to the viewer.
@@ -119,7 +103,7 @@ export function showLook() {
   // the hue means nothing without chroma
   $('p-hue').disabled = s.chroma === 0;
   $('stage').style.background = stageBackground();
-  viewer.set(viewerOptions());
+  viewer.set(viewerOptions(st, { palette: currentPalette(), background: background() }));
   // a generated palette has as many colours as the colouring has classes, which the viewer
   // knows only once it has the colouring
   const pal = palLinear;

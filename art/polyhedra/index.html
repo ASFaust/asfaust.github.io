@@ -461,7 +461,7 @@
         </div>
       </details>
 
-      <details>
+      <details id="echo-panel">
         <summary>Echo</summary>
         <div class="params">
           <div class="param wide">
@@ -469,13 +469,31 @@
             <div class="seg" id="p-echosource" role="radiogroup" aria-label="Echo of">
               <button type="button" data-v="run" title="The frames of the last optimizer step">Last optimizer run</button>
               <button type="button" data-v="turn" title="The shape turning">Turning</button>
+              <button type="button" data-v="move" title="The shape moving across the picture">Moving</button>
+              <button type="button" data-v="scale" title="The shape growing or shrinking">Scaling</button>
             </div>
             <div class="note" id="echo-recorded" data-echo="run"></div>
+            <button type="button" id="echo-replay" data-echo="run" class="wide-btn" title="Back to the shape before the last step of the chain, and run that step again, recording it">Run the last step again</button>
           </div>
           <div class="param" data-echo="turn">
             <label for="p-echoangle"><span>Turn through</span><span id="v-echoangle"></span></label>
             <small>round the vertical; in a symmetric view the camera goes round instead</small>
             <input type="range" id="p-echoangle" min="1" max="720" step="1">
+          </div>
+          <div class="param" data-echo="move">
+            <label for="p-echodist"><span>Distance</span><span id="v-echodist"></span></label>
+            <small>how far it moves, in the shape's radius</small>
+            <input type="range" id="p-echodist" min="0.05" max="8" step="0.05">
+          </div>
+          <div class="param" data-echo="move">
+            <label for="p-echodir"><span>Direction</span><span id="v-echodir"></span></label>
+            <small>in the picture: 0° to the right, 90° up</small>
+            <input type="range" id="p-echodir" min="0" max="359" step="1">
+          </div>
+          <div class="param" data-echo="scale">
+            <label for="p-echoscale"><span>To size</span><span id="v-echoscale"></span></label>
+            <small>from its size to this many times it, the same factor each frame</small>
+            <input type="range" id="p-echoscale" min="0" max="1" step="0.001">
           </div>
           <div class="param">
             <label for="p-echoframes"><span>Frames</span><span id="v-echoframes"></span></label>

@@ -215,6 +215,7 @@ export class Lines {
 
     this.lineGroup.quaternion.copy(group.quaternion);
     this.lineGroup.position.copy(group.position);
+    this.lineGroup.scale.copy(group.scale);
     Object.assign(this.uniforms.uRes.value, { x: size.x, y: size.y });
     this.uniforms.uHalf.value = width / 2;
     this.uniforms.uDepth.value = depth;

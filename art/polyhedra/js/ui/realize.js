@@ -15,7 +15,12 @@ const $ = id => document.getElementById(id);
 export const MAX_EDGES = 120000;
 // set by other panels: parsed shows the seed and named shape of a parsed string (shape.js);
 // started and moved see every step start and every position update (the echo records them)
-export const hooks = { parsed: () => {}, started: () => {}, moved: () => {} };
+export const hooks = { parsed: () => {}, started: () => {}, moved: () => {}, fine: false };
+// every round's positions, for the echo (only while it is wanted: it is a lot of messages)
+export function setFine(on) {
+  hooks.fine = on;
+  if (worker) worker.postMessage({ type: 'fine', on });
+}
 
 
 const workerURL = new URL('../realize/worker.js', import.meta.url);
@@ -55,6 +60,7 @@ export function run() {
   if (worker) worker.terminate();
   stopShare();
   worker = new Worker(workerURL, { type: 'module' });
+  if (hooks.fine) worker.postMessage({ type: 'fine', on: true });
   const id = ++job;
   const slow = setTimeout(() => { if (id === job && !mesh) showStatus('Building…'); }, 150);
   mesh = null;
@@ -89,7 +95,7 @@ export function run() {
       else if (running.opt === 'spectral') $('mode-note').textContent = 'Computing the eigenvectors…';
     } else if (m.type === 'pos') {
       positions = m.pos;
-      hooks.moved(positions);
+      hooks.moved(positions, m.trail);
       showPositions();
       if (running && !INSTANT.includes(running.opt)) progress(progressOf(running.opt, m));
     } else if (m.type === 'done') {
@@ -154,6 +160,17 @@ const sameStep = (a, b) => !!a && !!b && a.opt === b.opt && a.regularity === b.r
 
 // One button: an init starts the chain again; an optimizer runs from the current shape, or stops
 // if it is the one running with the same settings; a shake moves the current shape a little.
+// Runs the chain's last step again, live, from the shape before it (for the echo, which records
+// only what runs live: a link replays its chain without sending the frames).
+export function replayLast() {
+  const steps = st.steps, last = steps.at(-1);
+  if (!worker || !mesh || !last || running) return false;
+  const before = steps.at(-2);
+  last.done = false;
+  worker.postMessage({ type: 'replay', id: before ? before.id : 0, step: message(last) });
+  return true;
+}
+
 export function optimize(opt) {
   if (!worker || !mesh) return;
   const t = stepNow(opt);
