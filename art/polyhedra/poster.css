@@ -1,0 +1,15 @@
+/* The poster page (poster.html): the settings on the left, the poster on the right. */
+
+.poster-app { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 1.5rem; padding: 1rem 1.5rem 2rem; align-items: start; }
+.poster-side { display: flex; flex-direction: column; gap: 0.6rem; }
+.poster-side input[type=text], .poster-side textarea, .poster-side select { width: 100%; box-sizing: border-box; font: inherit; font-size: 0.9rem; }
+.poster-side textarea { resize: vertical; font-family: var(--mono, monospace); font-size: 0.75rem; }
+.poster-side .check { display: flex; gap: 0.4rem; align-items: center; font-size: 0.85rem; margin-top: 0.3rem; }
+.poster-buttons { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.6rem; }
+.poster-view { position: sticky; top: 1rem; }
+.poster-sheet { max-height: calc(100vh - 6rem); display: flex; justify-content: center; }
+.poster-sheet svg { max-width: 100%; max-height: calc(100vh - 6rem); width: auto; height: auto; box-shadow: 0 2px 18px rgba(0, 0, 0, 0.18); }
+/* the shapes are drawn here, one at a time, out of sight */
+.poster-stage { position: fixed; left: -4000px; top: 0; width: 512px; height: 512px; }
+.poster-stage canvas { width: 100%; height: 100%; }
+@media (max-width: 800px) { .poster-app { grid-template-columns: 1fr; } .poster-view { position: static; } }

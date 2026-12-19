@@ -10,9 +10,8 @@ import { describe } from '../graph/notation.js';
 import { faceCensus } from '../graph/mesh.js';
 import { Session } from '../realize/pipeline.js';
 import { parseSteps, message } from '../realize/chain.js';
-import { fitMatrices, pointGroup, views } from '../graph/symmetry.js';
+import { fitMatrices, pointGroup, views, automorphisms } from '../graph/symmetry.js';
 import { fingerprint } from './fingerprint.js';
-import { automorphisms } from '../graph/symmetry.js';
 import { topology } from '../graph/mesh.js';
 import { flatten } from '../realize/canonical.js';
 import { morph } from './morph.js';
@@ -44,6 +43,16 @@ function morphCell(c, maxEdges) {
 }
 
 self.onmessage = e => {
+  // { names: [[text, name]] }: the fingerprints of named shapes, for labels (the map only, no
+  // realization)
+  if (e.data.names) {
+    const out = [];
+    for (const [text, name] of e.data.names) {
+      try { out.push([fingerprint(new Session(text).P), { text, name }]); } catch { /* not buildable here */ }
+    }
+    self.postMessage({ type: 'names', names: out });
+    return;
+  }
   const { cells, maxEdges = 60000 } = e.data;
   for (const c of cells) {
     try {

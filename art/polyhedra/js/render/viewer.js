@@ -670,7 +670,12 @@ export class Viewer {
         this.drawLines(true);
         this.drawGrain();
       } else this.draw();
-      return await new Promise(res => this.canvas.toBlob(res, 'image/png'));
+      // copied now, in the same task as the drawing: the WebGL canvas's toBlob reads the picture
+      // later, and now and then got only the last pass (the lines, without the faces)
+      const copy = document.createElement('canvas');
+      copy.width = copy.height = size;
+      copy.getContext('2d').drawImage(this.canvas, 0, 0);
+      return await new Promise(res => copy.toBlob(res, 'image/png'));
     } finally {
       r.setClearColor(0x000000, 0);
       r.setPixelRatio(ratio);

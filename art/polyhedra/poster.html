@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Conway Polyhedra: posters</title>
+  <script>
+    (function() {
+      var saved = localStorage.getItem('theme');
+      var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (saved === 'dark' || (!saved && prefersDark)) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="../../fonts/fonts.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="poster.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "three-mesh-bvh": "./vendor/three-mesh-bvh.js", "three/examples/jsm/postprocessing/Pass.js": "./vendor/addons/postprocessing/Pass.js" } }</script>
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <nav class="site-nav">
+    <a href="index.html">&larr; Polyhedra</a>
+    <h1>Posters</h1>
+    <button class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode">☀</button>
+  </nav>
+
+  <main class="poster-app">
+    <section class="poster-side">
+      <div class="param">
+        <label for="q-kind"><span>Poster</span></label>
+        <select id="q-kind">
+          <option value="graph">Operator graph: a seed and what operators make of it</option>
+          <option value="duals">Dual pairs</option>
+          <option value="table">Table: seeds × operators</option>
+          <option value="spectral">Spectral starts of one shape</option>
+          <option value="morph">Morph: a shape cut down to its dual</option>
+        </select>
+      </div>
+
+      <div class="param" data-kind="graph morph">
+        <label for="q-seed"><span>Seed</span></label>
+        <small>a seed or any notation, as on the main page (C, D, T, P5, aC …)</small>
+        <input type="text" id="q-seed" spellcheck="false">
+      </div>
+      <div class="param" data-kind="graph table">
+        <label for="q-ops"><span>Operators</span></label>
+        <small>letters; for the table one column each, separated by spaces, - for the seed itself</small>
+        <input type="text" id="q-ops" spellcheck="false">
+      </div>
+      <div class="param" data-kind="graph">
+        <label for="q-depth"><span>Depth</span><span id="w-depth"></span></label>
+        <small>how many operators in a row</small>
+        <input type="range" id="q-depth" min="1" max="3" step="1">
+      </div>
+      <div class="param" data-kind="graph">
+        <label><span>Layout</span></label>
+        <div class="seg" id="q-layout" role="radiogroup">
+          <button type="button" data-v="tree" title="A column under each shape of the first row">Tree</button>
+          <button type="button" data-v="radial" title="Rings round the seed">Radial</button>
+        </div>
+        <label class="check"><input type="checkbox" id="q-duallinks"> the dual as one dashed line, not two arrows</label>
+      </div>
+      <div class="param" data-kind="duals">
+        <label for="q-shapes"><span>Shapes</span></label>
+        <small>each with its dual, separated by spaces</small>
+        <input type="text" id="q-shapes" spellcheck="false">
+      </div>
+      <div class="param" data-kind="table">
+        <label for="q-seeds"><span>Seeds</span></label>
+        <small>one row each, separated by spaces</small>
+        <input type="text" id="q-seeds" spellcheck="false">
+      </div>
+      <div class="param" data-kind="spectral">
+        <label for="q-shape"><span>Shape</span></label>
+        <input type="text" id="q-shape" spellcheck="false">
+        <label for="q-count"><span>How many</span><span id="w-count"></span></label>
+        <input type="range" id="q-count" min="4" max="36" step="1">
+        <label for="q-after"><span>Then</span></label>
+        <small>steps after each start, as in a link's m (e.g. flat, or nothing)</small>
+        <input type="text" id="q-after" spellcheck="false">
+      </div>
+      <div class="param" data-kind="morph">
+        <label for="q-frames"><span>Frames</span><span id="w-frames"></span></label>
+        <small>9 and 17 land on the truncation, ambo and the dual exactly</small>
+        <input type="range" id="q-frames" min="3" max="25" step="1">
+      </div>
+
+      <h4 class="group">Look</h4>
+      <div class="param">
+        <label for="q-look"><span>From a link</span></label>
+        <small>paste a link of the main page: its look (body, material, colours, lines, view) is used for every shape; empty for the default</small>
+        <textarea id="q-look" rows="3" spellcheck="false"></textarea>
+      </div>
+      <div class="param">
+        <label><span>Paper</span></label>
+        <div class="seg" id="q-theme" role="radiogroup">
+          <button type="button" data-v="light">White</button>
+          <button type="button" data-v="paper">Paper</button>
+          <button type="button" data-v="dark">Dark</button>
+        </div>
+      </div>
+      <div class="param">
+        <label for="q-cell"><span>Picture size</span><span id="w-cell"></span></label>
+        <small>of each shape, in pixels</small>
+        <input type="range" id="q-cell" min="256" max="2048" step="64">
+        <label class="check"><input type="checkbox" id="q-rt"> path-traced (slow: seconds per shape)</label>
+      </div>
+
+      <h4 class="group">Page</h4>
+      <div class="param">
+        <label><span>Size</span></label>
+        <div class="seg" id="q-paper" role="radiogroup">
+          <button type="button" data-v="A3">A3</button>
+          <button type="button" data-v="A2">A2</button>
+          <button type="button" data-v="A1">A1</button>
+          <button type="button" data-v="square">50 cm²</button>
+        </div>
+        <label class="check"><input type="checkbox" id="q-landscape"> landscape</label>
+      </div>
+      <div class="param">
+        <label for="q-title"><span>Title</span></label>
+        <input type="text" id="q-title">
+        <label for="q-subtitle"><span>Subtitle</span></label>
+        <input type="text" id="q-subtitle">
+        <small>{seed}, {dual}, {shape}: the shapes' names; {ops}: the operators</small>
+        <label for="q-footer"><span>Footer</span></label>
+        <input type="text" id="q-footer">
+      </div>
+
+      <div class="poster-buttons">
+        <button type="button" id="q-build" class="wide-btn">Make the poster</button>
+        <button type="button" id="q-svg" class="wide-btn" disabled>Save SVG</button>
+        <button type="button" id="q-png" class="wide-btn" disabled>Save PNG (300 dpi)</button>
+      </div>
+      <div class="note" id="q-note"></div>
+    </section>
+
+    <section class="poster-view">
+      <div class="poster-sheet" id="q-sheet"></div>
+      <div class="poster-stage"><canvas id="q-canvas"></canvas></div>
+    </section>
+  </main>
+
+  <script>
+    var themeBtn = document.getElementById('themeToggle');
+    function applyTheme() {
+      var saved = localStorage.getItem('theme');
+      var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var dark = saved === 'dark' || (!saved && prefersDark);
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      themeBtn.textContent = dark ? '☾' : '☀';
+    }
+    applyTheme();
+    window.addEventListener('pageshow', applyTheme);
+    themeBtn.addEventListener('click', function() {
+      var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      var next = isDark ? 'light' : 'dark';
+      localStorage.setItem('theme', next);
+      document.documentElement.setAttribute('data-theme', next);
+      themeBtn.textContent = isDark ? '☀' : '☾';
+    });
+  </script>
+  <script type="module" src="js/poster/main.js"></script>
+</body>
+</html>
