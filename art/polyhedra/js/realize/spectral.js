@@ -5,7 +5,7 @@
 // convex shape's: the great stellated dodecahedron lies in the adjacency eigenspace −√5 of the
 // dodecahedron's graph, the dodecahedron itself in +√5.
 
-import { fitMatrices, pointGroup } from './symmetry.js';
+import { fitMatrices, pointGroup } from '../graph/symmetry.js';
 import { adjust } from './frame.js';
 
 // the reduction to tridiagonal form is O(n³): all the starts take about 0.9 s at 1,000 vertices,

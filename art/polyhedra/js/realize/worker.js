@@ -29,10 +29,10 @@
 //      { type: 'pruned', keep, tries }              the ids of the steps a shorter chain keeps
 //      { type: 'error', message }
 
-import { describe } from './notation.js';
-import { faceCensus } from './mesh.js';
+import { describe } from '../graph/notation.js';
+import { faceCensus } from '../graph/mesh.js';
 import { Session, INSTANT, prune } from './pipeline.js';
-import { fitMatrices, pointGroup, views } from './symmetry.js';
+import { fitMatrices, pointGroup, views } from '../graph/symmetry.js';
 import { density } from './spectral.js';
 
 const FRAME_MS = 40;

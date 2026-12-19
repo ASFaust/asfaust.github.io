@@ -1,16 +1,16 @@
-import { parse, describe, estimate } from './notation.js';
-import { OPS } from './operators.js';
-import { seed, JOHNSON_NAMES, MAX_N } from './seeds.js';
-import { Viewer, STYLES, COLOURINGS, INKS, MATERIALS, LINES, GROUNDS, LIGHT_NAMES } from './viewer.js';
-import { OPTIMIZERS, INITS, INSTANT } from './pipeline.js';
-import { TARGETS } from './faces.js';
-import { SPECTRAL_MAX, MATRICES } from './spectral.js';
-import { PALETTES, paletteHex, linearOf, isHex } from './palettes.js';
-import { obj, stl, download } from './export.js';
-import { EXAMPLES } from './examples.js';
-import { NUM, ONE, POINTED, weightsText, stepsText, parseSteps, flagsText, message } from './chain.js';
-import { blenderScene } from './blender.js';
-import { SUBGROUPS } from './symmetry.js';
+import { parse, describe, estimate } from './graph/notation.js';
+import { OPS } from './graph/operators.js';
+import { seed, JOHNSON_NAMES, MAX_N } from './graph/seeds.js';
+import { Viewer, STYLES, COLOURINGS, INKS, MATERIALS, LINES, GROUNDS, LIGHT_NAMES } from './render/viewer.js';
+import { OPTIMIZERS, INITS, INSTANT } from './realize/pipeline.js';
+import { TARGETS } from './realize/faces.js';
+import { SPECTRAL_MAX, MATRICES } from './realize/spectral.js';
+import { PALETTES, paletteHex, linearOf, isHex } from './render/palettes.js';
+import { obj, stl, download } from './render/export.js';
+import { EXAMPLES } from './ui/examples.js';
+import { NUM, ONE, POINTED, weightsText, stepsText, parseSteps, flagsText, message } from './realize/chain.js';
+import { blenderScene } from './render/blender.js';
+import { SUBGROUPS } from './graph/symmetry.js';
 
 const $ = id => document.getElementById(id);
 
@@ -123,7 +123,7 @@ function readHash() {
 
 // ---------- the worker ----------
 
-const workerURL = new URL('./worker.js', import.meta.url);
+const workerURL = new URL('./realize/worker.js', import.meta.url);
 let worker = null, job = 0;
 
 const stage = $('stage'), status = $('status'), bar = $('progress');

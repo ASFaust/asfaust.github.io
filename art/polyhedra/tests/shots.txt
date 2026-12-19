@@ -1,0 +1,16 @@
+// name  #link: renders for tests/shots.mjs, one per look and a few other settings
+custom  #n=jtJ37&m=regular,flat
+paper  #n=jtJ37&m=regular,flat&st=frame&c=single&pal=custom&pc=f7f5f0&e=0.3&ink=dark&lk=paper&gn=0.5&bg=paper
+mathy  #n=jtJ37&m=regular,flat&c=sides&e=0.4&ink=dark&lk=mathy
+sculpture  #n=jtJ37&m=regular,flat&c=single&pal=custom&pc=eeeeea&e=0&ink=dark&ss=0.5&lk=sculpture&gr=backdrop
+tiles  #n=jtJ37&m=regular,flat&c=single&pal=custom&pc=eeeeea&e=0&ink=dark&gap=0.15&thk=0.4&ss=0.5&lk=tiles&gr=backdrop
+glass  #n=jtJ37&m=regular,flat&st=glass&c=single&pal=custom&pc=ffffff&e=0.2&hid=0.3&ink=dark&thk=0.4&lk=glass&gr=backdrop
+iridescent  #n=jtJ37&m=regular,flat&mat=iridescent&c=single&pal=custom&pc=ffffff&e=0.15&hid=0.3&ink=dark&thk=0.4&lk=iridescent&gr=backdrop
+godrays  #n=jtJ37&m=regular,flat&c=single&pal=custom&pc=2a2a2e&e=0&hid=0.3&ink=dark&gap=0.1&lk=godrays&in=0.8&fog=0.5&li=none&bg=dark
+tubes  #n=jtJ37&m=regular,flat&c=single&pal=custom&pc=e2a84a&e=0&hid=0.3&ink=dark&ro=0.25&lk=tubes&fm=tubes&mt=1&gr=backdrop&bg=dark
+glow  #n=jtJ37&m=regular,flat&c=single&pal=custom&pc=9fd4ff&e=0&hid=0.3&ink=dark&lk=glow&fm=tubes&tw=0.025&tr=0&gl=0.6&ins=0.75&li=none&bg=dark
+soft  #n=jtJ37&m=regular,flat&mat=glossy&c=single&pal=custom&pc=d6382b&e=0&hid=0.3&ink=dark&ss=0.6&lk=soft&fm=soft&tw=0.025&tr=0&gr=backdrop&bg=dark
+painted  #n=tkD&ln=painted&e=0.6&c=sides
+screen  #n=tkD&ln=screen&e=0.6&c=orbit&pal=earth
+floor  #n=scnC&m=regular,flat&gr=floor&or=f0&el=20&li=side
+spectral  #n=okD&m=spectral:1,flat&st=glass&hid=0.5

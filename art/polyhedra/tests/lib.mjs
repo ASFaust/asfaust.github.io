@@ -1,11 +1,11 @@
 // Shared helpers for the tests: plain Node, importing the page's modules directly.
 
-import { centroids, normals, topology } from '../js/mesh.js';
-import { readability } from '../js/readable.js';
-import { selfIntersections } from '../js/selfx.js';
+import { centroids, normals, topology } from '../js/graph/mesh.js';
+import { readability } from '../js/realize/readable.js';
+import { selfIntersections } from '../js/realize/selfx.js';
 
 // a seeded random generator (mulberry32), so the random strings are the same every run
-import { rng } from '../js/frame.js';
+import { rng } from '../js/realize/frame.js';
 export { rng };
 
 const SEEDS = ['T', 'C', 'O', 'D', 'I', 'P5', 'A4', 'Y6', 'U4', 'J17', 'J29', 'J45'];

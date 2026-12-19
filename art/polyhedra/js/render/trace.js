@@ -6,9 +6,9 @@
 // directional light is (so its shadow is soft), a sky for the rest of the light, and the stage
 // colour as the background. The drawn lines are not traced; the viewer lays them over the result.
 
-import * as THREE from '../vendor/three.module.min.js';
-import { WebGLPathTracer, GradientEquirectTexture, DenoiseMaterial, PhysicalCamera, FogVolumeMaterial } from '../vendor/three-gpu-pathtracer.js';
-import { FullScreenQuad } from '../vendor/addons/postprocessing/Pass.js';
+import * as THREE from '../../vendor/three.module.min.js';
+import { WebGLPathTracer, GradientEquirectTexture, DenoiseMaterial, PhysicalCamera, FogVolumeMaterial } from '../../vendor/three-gpu-pathtracer.js';
+import { FullScreenQuad } from '../../vendor/addons/postprocessing/Pass.js';
 import { filmT, holoTerm, iriColour } from './film.js';
 import { FOG_BOX, FOG_DENSITY } from './viewer.js';
 

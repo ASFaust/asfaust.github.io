@@ -8,7 +8,7 @@
 // Blender is z-up and three.js y-up: (x, y, z) here is (x, -z, y) there, a rotation, so faces keep
 // their winding.
 
-import * as THREE from '../vendor/three.module.min.js';
+import * as THREE from '../../vendor/three.module.min.js';
 import { filmUV, LIGHTNESS } from './film.js';
 import { FOG_BOX, FOG_DENSITY } from './viewer.js';
 

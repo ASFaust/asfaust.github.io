@@ -1,8 +1,8 @@
 // The 3D view: three.js, faces as flat-shaded triangles with the edges painted onto them as flat
 // bands. Drag to turn, wheel or pinch to zoom, double-click to reset.
 
-import * as THREE from '../vendor/three.module.min.js';
-import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
+import * as THREE from '../../vendor/three.module.min.js';
+import { RoomEnvironment } from '../../vendor/RoomEnvironment.js';
 import { Lines } from './lines.js';
 import { tileMesh, tilePositions } from './tiles.js';
 import { filmUV, IRI_GLSL } from './film.js';

@@ -2,10 +2,10 @@
 // whitening, the shape distance, stellate, the mix, shake and pruning a chain for a link.
 // node tests/optimizers.mjs
 
-import { Session, prune, SAME_SHAPE } from '../js/pipeline.js';
-import { whiten, shapeDistance, randomPositions } from '../js/frame.js';
-import { fitMatrices, pointGroup, symmetrize } from '../js/symmetry.js';
-import { density } from '../js/spectral.js';
+import { Session, prune, SAME_SHAPE } from '../js/realize/pipeline.js';
+import { whiten, shapeDistance, randomPositions } from '../js/realize/frame.js';
+import { fitMatrices, pointGroup, symmetrize } from '../js/graph/symmetry.js';
+import { density } from '../js/realize/spectral.js';
 import { metrics, expect, finish } from './lib.mjs';
 
 // how far the shape is from symmetric under the automorphisms, relative to its size

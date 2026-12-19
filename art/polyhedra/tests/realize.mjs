@@ -19,13 +19,13 @@
 // largest/smallest face size against a regular polygon of its degree, and the slope of size
 // against degree.
 
-import { build, Realization } from '../js/pipeline.js';
-import { flatten } from '../js/canonical.js';
-import { topology } from '../js/mesh.js';
-import { automorphisms } from '../js/symmetry.js';
+import { build, Realization } from '../js/realize/pipeline.js';
+import { flatten } from '../js/realize/canonical.js';
+import { topology } from '../js/graph/mesh.js';
+import { automorphisms } from '../js/graph/symmetry.js';
 import { metrics, randomStrings } from './lib.mjs';
-import { randomPositions, shake } from '../js/frame.js';
-import { spectralStarts } from '../js/spectral.js';
+import { randomPositions, shake } from '../js/realize/frame.js';
+import { spectralStarts } from '../js/realize/spectral.js';
 
 const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf(name); if (i < 0) return d; const v = args[i + 1]; args.splice(i, 2); return v; };

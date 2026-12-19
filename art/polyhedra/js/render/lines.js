@@ -10,7 +10,7 @@
 // blended by maximum, so that capsules meeting at a vertex join without darker dots); then the
 // coverage as ink over the picture.
 
-import * as THREE from '../vendor/three.module.min.js';
+import * as THREE from '../../vendor/three.module.min.js';
 
 const ID_VERTEX = `
 attribute float fid;

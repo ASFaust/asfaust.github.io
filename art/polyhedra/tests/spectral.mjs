@@ -6,12 +6,12 @@
 // a stellated start settles on the uniform star polyhedra, with the symmetry kept. With strings, it
 // lists their spectral starts instead: eigenvalues, density, symmetry, flatness, reflex edges.
 
-import { build, Realization } from '../js/pipeline.js';
-import { flatten } from '../js/canonical.js';
-import { topology } from '../js/mesh.js';
-import { automorphisms } from '../js/symmetry.js';
-import { SymmetricEigen, adjacency, graphMatrix, eigenspaces, spectralStarts, MATRICES } from '../js/spectral.js';
-import { starK } from '../js/faces.js';
+import { build, Realization } from '../js/realize/pipeline.js';
+import { flatten } from '../js/realize/canonical.js';
+import { topology } from '../js/graph/mesh.js';
+import { automorphisms } from '../js/graph/symmetry.js';
+import { SymmetricEigen, adjacency, graphMatrix, eigenspaces, spectralStarts, MATRICES } from '../js/realize/spectral.js';
+import { starK } from '../js/realize/faces.js';
 import { metrics, rng } from './lib.mjs';
 
 const args = process.argv.slice(2);

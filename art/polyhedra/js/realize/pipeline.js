@@ -1,14 +1,14 @@
 // From a string to a realized polyhedron: the steps the worker runs, kept apart from the worker so
 // that the tests in ../tests run exactly the same thing.
 
-import { parse, estimate } from './notation.js';
-import { OPS } from './operators.js';
-import { seed } from './seeds.js';
+import { parse, estimate } from '../graph/notation.js';
+import { OPS } from '../graph/operators.js';
+import { seed } from '../graph/seeds.js';
 import { flatten, Realizer } from './canonical.js';
 import { FaceRelaxer } from './faces.js';
 import { Readable } from './readable.js';
-import { automorphisms, symmetrize, fitMatrices, subgroup, project, pointGroup } from './symmetry.js';
-import { check, topology } from './mesh.js';
+import { automorphisms, symmetrize, fitMatrices, subgroup, project, pointGroup } from '../graph/symmetry.js';
+import { check, topology } from '../graph/mesh.js';
 import { adjust, whiten, randomPositions, shake, shapeDistance } from './frame.js';
 import { spectralStarts, density, SPECTRAL_MAX } from './spectral.js';
 
