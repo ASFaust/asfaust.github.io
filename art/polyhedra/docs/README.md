@@ -30,10 +30,11 @@ It is a JavaScript port of the owner's C++/Python library **PolyOp** (`/home/and
 | [realization/spectral.md](realization/spectral.md) | Spectral inits: eigenvectors of graph matrices. |
 | [realization/nozono.md](realization/nozono.md) | Maths note by the owner: midpoint iteration, affine-regular polygons, rank-3 coplanarity. Do not restructure it. |
 | [symmetry.md](symmetry.md) | Automorphisms, symmetry matrices, point groups, and subgroups (open). |
+| [posters.md](posters.md) | The Christmas posters (echo, operator graph, dual pairs, table, spectral grid, morph): designs, status, how to print. |
+| [ui.md](ui.md) | The Appearance, Scene and Export panels: the design, what shows when, the URL keys. |
 
 ### How the docs are kept
 
-- [posters.md](posters.md): the Christmas posters (echo, operator graph, dual pairs, table, spectral grid, morph): designs, status, how to print.
 - **Topic docs** start with a status block (status, code, tests, backlog IDs), then *How it works*, then *Findings* (dated, newest facts kept, negative results included), then *Open questions*, each pointing to a backlog ID if there is one.
 - **The backlog holds tasks; topic docs hold knowledge.** Do not put findings in the backlog, or task lists in topic docs.
 - When you finish an item, move it to *Done* in the backlog with a date and one line, and put what you learned in the topic doc it links to. Fix anything you find stale on the way.
