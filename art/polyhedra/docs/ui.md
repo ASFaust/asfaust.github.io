@@ -15,49 +15,63 @@ What is wrong now (Appearance has 31 controls in one flat list, Scene 12):
 5. **Depth of field** has a focus slider in units that do not match the shape (R24) and does not show in the fast view.
 6. **Export** is closed by default, so the Blender scene button is easy to miss (R26).
 
-## The model
+## The design (reviewed 2026-12-19)
 
-What the object is, in four independent parts, each its own group of controls in Appearance:
+A subagent reviewed the first draft against the code; its findings and the changes they led to are under *Review* below. This is the design as built.
 
-| Part | Choice | Its controls (shown only for that choice) |
+### Appearance: what the object is
+
+Four groups. **Which controls show follows only from the choices in them, never from a preset**: a control shows when it would change the picture, and is absent when it would not (owner: "material … then decides which sliders are visible").
+
+| Group | Choice | Controls |
 |---|---|---|
-| **Body**: what solid is drawn | Faces · Tiles (detached) · Soft (smoothed) · Tubes (along the edges) · None (edges only) | Tiles: gap, thickness. Tubes: width, rounding. Tubes and None: *core* (a smooth metal body inside, a fraction of the size). |
-| **Material**: what the body is made of | Matte · Glossy · Metal · Glass · Wax · Iridescent · Glowing | Matte: none. Glossy: roughness. Metal: roughness. Glass: refraction, roughness. Wax: subsurface depth. Iridescent: bands, band width, angle, holo, cycles, shine, roughness. Glowing: glow. |
-| **Colour** | One colour · By kind of face | One colour: a tone picker. By kind: by sides / symmetry orbit / origin, and a palette with its swatches (and hue, chroma for the generated one). Iridescent takes hue and chroma of its colour wheel instead. |
-| **Edges** | Drawn · Painted · None | Drawn: width, thinner with depth, hidden lines (when the body lets one see through: glass or none). Painted: width, even width on the screen or not. Both: colour (auto, dark, light, from the palette). |
+| **Body** | Faces · Soft (smoothed) · Tubes (along the edges) · Edges only | Faces: *Detach* (gap, 0 off) and, when detached, *Thickness*. Tubes: *Width*, *Rounding*. Every body: *Core*, a smooth metal body inside (0 off). |
+| **Material** (not for Edges only) | Matte · Glossy · Metal · Glass · Iridescent · Glowing | Matte: *Subsurface*. Glossy: *Roughness*, *Subsurface*. Metal: *Roughness*. Glass: *Refraction*. Iridescent: *Bands*, *Shine*, *Roughness*, and under "more": *Band width*, *Angle*, *Holo*, *Cycles*. Glowing: *Glow*. Glass and Iridescent are offered for Faces only (the fast view and the tracer's baking handle them only there). |
+| **Colour** (not for Edges only) | One colour · By sides · By symmetry · By origin | One colour: a tone picker (own state, `tn`). The others: a palette with swatches, and hue and chroma for the generated one. Soft and Tubes: one colour only. Iridescent: hue and chroma of its colour wheel. |
+| **Edges** (Faces and Edges only) | *Width* (0 none) · kind: drawn, painted, painted even | *Colour* (auto, dark, light, from the palette); *Hidden lines* when one can see through (glass, or edges only) and drawn; *Thinner with depth* for drawn and painted even. |
 
-Visibility follows only from these choices, never from a preset: a control shows when the choice it belongs to is made, and otherwise is not there, because it would do nothing (owner: "material … then decides which sliders are visible").
+Sliders that only RT and Blender show (subsurface, refraction, fog) say so in their label.
 
-**Presets** stay, as a menu at the top of Appearance ("Start from…": paper drawing, mathy, sculpture, tiles, glass, iridescent, godrays, tubes, glowing lines, soft). A preset is an action, not a mode: it sets *every* part of the look (body, material, colour, edges) and the scene keys it needs, from one complete table, so nothing leaks from the one before; then the menu goes back to "Start from…" and hides nothing. The URL does not record it (`lk` goes).
+**Start from…**, a menu above the groups, holds the presets (paper drawing, mathy, sculpture, tiles, glass, iridescent, godrays, tubes, glowing lines, soft). Choosing one is an action: it sets every key of the list below from one table (`js/ui/presets.js`), so nothing is left over from before, and the menu returns to "Start from…". Nothing is hidden and the URL does not record it.
 
-**Scene**, in groups:
+*Set by every preset:* body, gap, thickness, tube width, rounding, core; material, roughness, subsurface, refraction, glow, shine, the iridescent mixer and band width; colouring, palette, tone; edge width, kind, thinner with depth, hidden lines, edge colour; background, ground, light, light inside, fog, grain. *Never touched:* the hue and chroma, a custom palette's colours, orientation, camera height and azimuth, perspective, depth of field, focus, turning by itself.
+
+### Scene: where it is and how it is seen
 
 | Group | Controls |
 |---|---|
-| **Background** | Light · Dark · Paper; *grain* (moved here from Appearance); transparent (moved here from Export: it decides what the picture is, and RT shows it) |
-| **Ground** | None · Floor · Backdrop; height above it |
-| **Light** | Upper left · Above · Side · Behind · None; light inside; fog |
-| **Camera** | orientation (free or a symmetric view); camera height; perspective; turn by itself |
-| **Lens** | depth of field; focus, from the shape's nearest point (0) to its farthest (1), computed live from the camera (R24); the fast view shows the blur too (R25) |
+| **Background** | Light · Dark · Paper (follows the page's theme until chosen); *Grain* (moved here: it covers the whole picture; not in the Blender scene) |
+| **Ground** | None · Floor · Backdrop; *Height above it* (with a ground) |
+| **Light** | Upper left · Above · Side · Behind · None; *Light inside*; *Fog* (RT, Blender) |
+| **Camera** | *Orientation* (free or a symmetric view); *Camera height*; *Perspective*; *Depth of field*; *Focus* (with depth of field; 0 the shape's nearest point, 1 its farthest, R24); *Turn by itself* |
 
-**Export** opens by default and leads with the two ways to a final picture: *Render & save PNG* (size, samples, denoise) and *Save Blender scene* (R26), then OBJ and STL.
+### Export: the final picture
 
-## How it maps to the renderers
+Open by default. *Render & save PNG* and *Save Blender scene* side by side (R26), with what they share: image size, samples, denoise, transparent background. Then OBJ and STL.
 
-The viewer, the tracer and the Blender script read one resolved description, made in one place (`js/ui/look.js`, `resolve(state)`) from the state above:
+### One description for three renderers
 
-- `body`: the form (faces, tiles, soft, tubes, none) and its geometry numbers;
-- `material`: `{ kind, colour source, roughness, metalness, transmission, ior, subsurface, emission, specular, iridescent mixer }`, the same few physical numbers for every body, so any material works on any body in all three renderers (today metal and glow work only on tubes and soft, glass only on faces);
-- `edges`, `scene` as now.
+`js/ui/look.js` turns the state into the viewer's options; `js/render/surface.js` turns the material into physical numbers (roughness, metalness, specular, clearcoat, transmission, refraction, subsurface, emission) that the fast view (`viewer.js`), the path tracer (`trace.js`) and the Blender script (`blender.js`) all read, so a material looks the same on every body and in every renderer. "See-through" (glass, or edges only) decides the automatic edge colour and whether hidden lines can show, in all three.
 
-The physical numbers per material: matte (rough 1, no specular), glossy (rough slider, clearcoat), metal (metalness 1, rough slider), glass (transmission 1, ior slider), wax (subsurface slider; RT stands in a thin rough transmission, as now), iridescent (film.js, as now), glowing (emission slider in the colour).
+### URL keys
 
-## URL keys
+The catalogue's links keep working: `n`, `m`, `e`, `c`, `pal`, `pc`, `h`, `ch`, `ink`, `fov`, `ln` keep their meaning. New: `b` body (`faces`, `soft`, `tubes`, `lines`), `tn` tone, `core` (was `ins`). `mat` is one of the six materials. `fo` is 0–1. Gone: `st` (glass is a material, frame is the body Edges only), `lk`, `mt`, `ins`, `fm`. Old appearance values are not converted (docs/README.md: no compatibility code for appearance keys).
 
-Old links need not keep their look (owner, 2026-10-24: "forget about old URLs"), but the catalogue's links (`js/ui/examples.js`) carry `e`, `c`, `pal`, `h`, `ink`, `fov`, which keep their meaning. New or changed: `b` body (default faces), `mat` material (now one of seven), `fo` focus (0–1, nearest to farthest; old −1..1 values map to (fo + 1) / 2), `core` (was `ins`). Gone: `st` (style: glass is a material, frame is body none), `lk`, `mt`, `gl`, `ss` fold into their materials' sliders (`gl` glow, `ss` subsurface keep their keys as those sliders).
+## Review
 
-## Open questions for the review
+The first draft (Body · Material · Colour · Edges, with Tiles a body and Wax a material) was reviewed by a subagent on 2026-12-19. Verdict: right direction; presets as actions, visibility from choices and grain in Scene fix real problems; but the four groups were not independent. Taken over:
 
-- Is *Wax* better as a subsurface slider on Matte and Glossy than as a material of its own?
-- Should Tiles be a body, or a switch ("detach faces") that works with Faces and Soft?
-- Grain in Scene → Background: right place?
+- **Edges depend on the body**: the soft and tube forms draw no lines (`drawLines` returns for them; Blender drops them), so Edges shows only for Faces and Edges only.
+- **Colour by kind means nothing on tubes**, and soft takes one colour: one colour only for them.
+- **Wax lost the soft look** (glossy + subsurface): subsurface is a slider on Matte and Glossy instead of a material.
+- **Core** worked with every body already: offered for all.
+- **Tone and palette shared a key** (the tone picker wrote a one-colour custom palette, so going to One colour and back wiped a custom palette): the tone has its own key.
+- **Automatic edge colour and hidden lines were keyed on the style**: now on "see-through".
+- **No conversion of old `fo` values** (house rule).
+- **Presets list every key they set** (above); hue and a custom palette survive them, the tone does not.
+- **Blender's Freestyle lines are drawn after the render**, so Cycles' depth of field never blurs them: handled with R26.
+- **Tiles** are a *Detach* slider under Faces, not a body (tiles at gap 0 would look like faces).
+- **Camera and Lens** merged into one Camera group; *Transparent* stays in Export (it is about the file).
+- The iridescent mixer's four rarer sliders go under "more".
+
+Not taken: none.
