@@ -54,7 +54,15 @@ function body(pg, p) {
 // a grid of n cells in the area, as square as the area allows
 function grid(n, area, cols = 0) {
   const w = area.x1 - area.x0, h = area.y1 - area.y0;
-  cols = cols || Math.max(1, Math.round(Math.sqrt(n * w / h)));
+  // the column count giving the largest cells, an empty cell counted as a loss (16 as 4 × 4,
+  // not 3 × 6 with two empty)
+  if (!cols) {
+    let best = -1;
+    for (let c = 1; c <= n; c++) {
+      const r = Math.ceil(n / c), size = Math.min(w / c, h / r / 1.25) * (1 - 0.5 * (c * r - n) / n);
+      if (size > best) { best = size; cols = c; }
+    }
+  }
   const rows = Math.ceil(n / cols), cw = w / cols, ch = h / rows;
   return Array.from({ length: n }, (_, i) => ({ x: area.x0 + cw * (i % cols + 0.5), y: area.y0 + ch * (Math.floor(i / cols) + 0.5), size: Math.min(cw, ch * 0.8) * 0.86, cw, ch }));
 }
@@ -216,8 +224,19 @@ export function arrange(p, built, pg) {
   }
 
   if (p.kind === 'spectral') {
-    const cells = grid(p.count, area);
-    plan(p).forEach((c, i) => { if (built.cells.get(c.key)) out.nodes.push({ key: c.key, x: cells[i].x, y: cells[i].y, size: cells[i].size, label: String(i + 1), sub: '' }); });
+    // a graph has only so many starts; past them the index comes round again, so a start whose
+    // shape was seen already is left out
+    const seen = new Set(), kept = [];
+    plan(p).forEach((c, i) => {
+      const r = built.cells.get(c.key);
+      if (!r) return;
+      const sig = Array.from(r.pos.slice(0, 12), v => Math.abs(v).toFixed(3)).join();
+      if (seen.has(sig)) return;
+      seen.add(sig);
+      kept.push({ c, i });
+    });
+    const cells = grid(kept.length, area);
+    kept.forEach(({ c, i }, j) => out.nodes.push({ key: c.key, x: cells[j].x, y: cells[j].y, size: cells[j].size, label: String(i + 1), sub: '' }));
     return out;
   }
 
