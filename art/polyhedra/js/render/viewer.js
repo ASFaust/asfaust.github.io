@@ -8,6 +8,7 @@ import { tileMesh, tilePositions } from './tiles.js';
 import { filmUV, IRI_GLSL } from './film.js';
 import { smooth, lattice, triangles } from './forms.js';
 import { Grain } from './grain.js';
+import { DepthOfField } from './dof.js';
 
 export const STYLES = ['solid', 'glass', 'frame'];
 export const COLOURINGS = ['origin', 'sides', 'orbit', 'single'];
@@ -167,10 +168,11 @@ export class Viewer {
 
     this.lines = new Lines();
     this.grain = new Grain();
+    this.dof = new DepthOfField();
 
     this.opts = {
       style: 'solid', material: 'matte', colouring: 'origin', palette: [[0.8, 0.8, 0.8]],
-      edge: 0.5, lines: 'drawn', hidden: 0, depthWidth: 0, fov: 30, blur: 0, focus: 0, gap: 0, thick: 0.3, filmBand: 2.5, spin: false, ink: 'auto', dark: false,
+      edge: 0.5, lines: 'drawn', hidden: 0, depthWidth: 0, fov: 30, blur: 0, focus: 0.5, gap: 0, thick: 0.3, filmBand: 2.5, spin: false, ink: 'auto', dark: false,
       iri: { bands: 1, angle: 1, holo: 0, cycles: 1 }, hue: 230, chroma: 0.12, spec: 0, rough: 0.35, ior: 1.5, sss: 0, inner: 0, fog: 0, form: 'faces', tubeWidth: 0.15, tubeSmooth: 2, glow: 0, metal: 0, inset: 0, grain: 0,
       orient: 'free', ground: 'none', lift: 0, elev: 0, azim: 0, light: 'soft', stage: '#ffffff',
     };
@@ -581,12 +583,40 @@ export class Viewer {
     c.updateProjectionMatrix();
   }
 
-  // Depth of field (R4), for RT and the Blender scene: the lens opening in world units (the shape
-  // fits the unit sphere, so blur is a fraction of its radius) and the distance from the camera
-  // that is sharp, from the near side of the shape (focus -1) to the far side (1).
+  // Depth of field (R4, R24): the lens opening in world units (the shape fits the unit sphere, so
+  // blur is a fraction of its radius) and the distance from the camera that is sharp, measured
+  // along the view as cameras focus: focus 0 is the nearest point of the shape as seen now, 1 its
+  // farthest, recomputed from the camera, the orientation and the positions whenever asked. The
+  // camera must be placed first. near and far are the two ends.
   lens() {
+    const o = this.opts, c = this.camera, p = this.shownPos || this.pos;
+    let near = Infinity, far = -Infinity;
+    if (p) {
+      this.group.updateMatrixWorld();
+      const M = this.group.matrixWorld.elements, fwd = c.getWorldDirection(new THREE.Vector3()), e = c.position;
+      // the view depth of x is (M x - e) · fwd, affine in x: one row of numbers per vertex
+      const kx = M[0] * fwd.x + M[1] * fwd.y + M[2] * fwd.z, ky = M[4] * fwd.x + M[5] * fwd.y + M[6] * fwd.z;
+      const kz = M[8] * fwd.x + M[9] * fwd.y + M[10] * fwd.z, k0 = (M[12] - e.x) * fwd.x + (M[13] - e.y) * fwd.y + (M[14] - e.z) * fwd.z;
+      for (let i = 0; i < p.length; i += 3) {
+        const d = kx * p[i] + ky * p[i + 1] + kz * p[i + 2] + k0;
+        if (d < near) near = d;
+        if (d > far) far = d;
+      }
+    }
+    if (!(far >= near)) { const d = c.position.distanceTo(this.target); near = d - 1; far = d + 1; }
+    near = Math.max(near, 1e-3);
+    return { diameter: o.blur, distance: near + o.focus * (far - near), near, far };
+  }
+
+  // The depth of field in pixels of the drawing buffer, or null without: a point at view depth w is
+  // spread over a circle coc × |w − focus| / w pixels across. The circle on the focal plane is the
+  // opening × |w − focus| / w world units (thin lens), and the picture's height spans
+  // 2 focus tan(fov / 2) world units there.
+  blurPixels() {
     const o = this.opts;
-    return { diameter: o.blur, distance: this.camera.position.distanceTo(this.target) + o.focus };
+    if (!(o.blur > 0)) return null;
+    const lens = this.lens(), h = this.renderer.getDrawingBufferSize(new THREE.Vector2()).y;
+    return { coc: lens.diameter * h / (2 * lens.distance * Math.tan(this.camera.fov * DEG / 2)), focus: lens.distance, near: lens.near, far: lens.far };
   }
 
   resetView() {
@@ -656,7 +686,11 @@ export class Viewer {
   draw() {
     this.placeLines();
     this.uniforms.uRef.value = this.camera.position.distanceTo(this.target);
-    this.renderer.render(this.scene, this.camera);
+    // with depth of field, through the blur pass; frame faces show only their edges, which are
+    // no surface to focus on
+    const blur = this.blurPixels();
+    if (blur) this.dof.render(this.renderer, this.scene, this.camera, blur, this.opts.style === 'frame' ? [this.faces, this.backs] : [this.backs]);
+    else this.renderer.render(this.scene, this.camera);
     this.drawLines(false);
     this.drawGrain();
   }
@@ -671,6 +705,7 @@ export class Viewer {
     if (o.lines !== 'drawn' && !(traced && o.edge > 0) || o.form !== 'faces') return;
     this.lines.draw(this.renderer, this.scene, this.camera, this.group, {
       width: this.linePixels(), depth: o.depthWidth, hidden: o.style === 'solid' ? 0 : o.hidden, ink: this.uniforms.uInk.value, hide: [this.stage],
+      blur: this.blurPixels(),
     });
   }
 

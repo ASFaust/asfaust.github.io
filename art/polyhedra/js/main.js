@@ -19,7 +19,7 @@ const $ = id => document.getElementById(id);
 const DEFAULTS = {
   text: 'tkD', steps: [{ opt: 'canonical' }],
   style: 'solid', material: 'matte', colouring: 'origin', palette: 'generated', custom: [],
-  hue: 230, chroma: 0.12, edge: 0.5, lines: 'drawn', depthWidth: 0, hidden: 0.25, ink: 'auto', fov: 30, blur: 0, focus: 0, gap: 0, thick: 0.3, filmBand: 2.5, spin: false,
+  hue: 230, chroma: 0.12, edge: 0.5, lines: 'drawn', depthWidth: 0, hidden: 0.25, ink: 'auto', fov: 30, blur: 0, focus: 0.5, gap: 0, thick: 0.3, filmBand: 2.5, spin: false,
   iriBands: 1, iriAngle: 1, iriHolo: 0, iriCycles: 1, spec: 0, rough: 0.35, ior: 1.5, sss: 0, look: 'custom', inner: 0, fog: 0, form: 'faces', tubeWidth: 0.15, tubeSmooth: 2, glow: 0, metal: 0, inset: 0, grain: 0,
   orient: 'free', ground: 'none', lift: 0, elev: 0, azim: 0, light: 'soft', bg: '',
 };
@@ -71,7 +71,7 @@ function sanitize(s) {
     inset: NUM(s.inset, 0, 0.95, DEFAULTS.inset),
     look: ONE(s.look, Object.keys(LOOKS), DEFAULTS.look),
     thick: NUM(s.thick, 0, 1, DEFAULTS.thick),
-    focus: NUM(s.focus, -1, 1, DEFAULTS.focus),
+    focus: NUM(s.focus, 0, 1, DEFAULTS.focus),
     spin: typeof s.spin === 'boolean' ? s.spin : DEFAULTS.spin,
     orient: typeof s.orient === 'string' && /^(free|[fve]\d{1,5})$/.test(s.orient) ? s.orient : DEFAULTS.orient,
     ground: ONE(s.ground, GROUNDS, DEFAULTS.ground),
@@ -704,7 +704,7 @@ function showLook() {
   $('p-blur').value = Math.sqrt(st.blur / MAX_BLUR); $('v-blur').textContent = st.blur ? st.blur.toFixed(3) : 'off';
   $('ior-param').classList.toggle('hidden', st.style !== 'glass');
   $('p-ior').value = st.ior; $('v-ior').textContent = st.ior.toFixed(2);
-  $('p-focus').value = st.focus; $('v-focus').textContent = st.focus === 0 ? 'centre' : (st.focus < 0 ? 'nearer ' : 'farther ') + Math.abs(st.focus).toFixed(2);
+  $('p-focus').value = st.focus; $('v-focus').textContent = st.focus === 0 ? 'nearest' : st.focus === 1 ? 'farthest' : st.focus.toFixed(2);
   $('p-focus').disabled = st.blur === 0;
   $('p-orient').value = [...$('p-orient').options].some(o => o.value === st.orient) ? st.orient : 'free';
   $('p-ground').value = st.ground;
