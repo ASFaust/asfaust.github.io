@@ -9,21 +9,11 @@ import { filmUV, IRI_GLSL } from './film.js';
 import { smooth, lattice, triangles } from './forms.js';
 import { Grain } from './grain.js';
 import { DepthOfField } from './dof.js';
+import { surface, GLOW } from './surface.js';
 
-export const STYLES = ['solid', 'glass', 'frame'];
+// what is drawn (docs/ui.md): the faces, the soft or tube forms of forms.js, or the edges alone
+export const BODIES = ['faces', 'soft', 'tubes', 'lines'];
 export const COLOURINGS = ['origin', 'sides', 'orbit', 'single'];
-export const MATERIALS = ['matte', 'glossy', 'iridescent'];
-
-// Material settings. Matte has no specular term at all (no highlights, no reflected environment,
-// no Fresnel rim), so a face's brightness depends only on its orientation and can be read; the
-// environment still lights it diffusely. Glass takes the material's (owner, 2026-10-23: matte
-// glass without highlights looks right).
-const LOOKS = {
-  matte: { roughness: 1, metalness: 0, specularIntensity: 0, clearcoat: 0, iridescence: 0, env: 0.6 },
-  glossy: { roughness: 0.35, metalness: 0, specularIntensity: 1, clearcoat: 1, clearcoatRoughness: 0.08, iridescence: 0, env: 0.8 },
-  // the colour wheel of film.js; its shine and roughness come from sliders (R8)
-  iridescent: { roughness: 1, metalness: 0, specularIntensity: 0, clearcoat: 0, iridescence: 0, env: 0.6 },
-};
 export const INKS = ['auto', 'dark', 'light', 'colour'];
 // painted: bands on the faces, as wide as a fraction of the edge length; screen: the same bands,
 // as wide as a number of pixels; drawn: lines over the picture (lines.js)
@@ -40,8 +30,7 @@ const DEG = Math.PI / 180;
 // the fog of RT and the Blender scene: a box this wide (world units: the shape fits the unit
 // sphere) round the shape, and its density at full strength
 export const FOG_BOX = 8, FOG_DENSITY = 0.6;
-// the emission of glowing tubes at full strength, and the subdivision levels of the other forms
-export const GLOW = 6;
+// the subdivision levels of the soft form
 const SOFT_LEVELS = 3;
 // the light inside at full strength (candela, falling off with the square of the distance)
 const INNER = 36;
@@ -67,7 +56,8 @@ function paintEdges(material, uniforms) {
       .replace('#include <common>', '#include <common>\nattribute vec3 edist;\nvarying vec3 vEdist;\nattribute vec2 film;\nvarying vec2 vFilm;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdist = edist;\nvFilm = film;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uInk;\nuniform float uWidth;\nuniform float uFrame;\nuniform float uScreen;\nuniform float uDepth;\nuniform float uRef;\nuniform float uFilm;\nvarying vec3 vEdist;\nvarying vec2 vFilm;\n' + IRI_GLSL)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uGlow;')
+      .replace('#include <common>', '#include <common>\nuniform float uGlow;\nuniform vec3 uInk;\nuniform float uWidth;\nuniform float uFrame;\nuniform float uScreen;\nuniform float uDepth;\nuniform float uRef;\nuniform float uFilm;\nvarying vec3 vEdist;\nvarying vec2 vFilm;\n' + IRI_GLSL)
       .replace('#include <color_fragment>', `#include <color_fragment>
         // the iridescent colour, per pixel, from the face's own normal and the view (film.js)
         if (uFilm > 0.5) {
@@ -146,7 +136,7 @@ export class Viewer {
     this.uniforms = {
       uInk: { value: new THREE.Color(0x1c1c20) }, uWidth: { value: 0 }, uFrame: { value: 0 },
       uScreen: { value: 0 }, uDepth: { value: 0 }, uRef: { value: 1 }, uFilm: { value: 0 },
-      uIriW: { value: new THREE.Vector3(1, 1, 0) }, uIriCycles: { value: 1 }, uIriHue: { value: 0 }, uIriChroma: { value: 0.12 },
+      uIriW: { value: new THREE.Vector3(1, 1, 0) }, uGlow: { value: 0 }, uIriCycles: { value: 1 }, uIriHue: { value: 0 }, uIriChroma: { value: 0.12 },
     };
     this.faceMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.45, metalness: 0 });
     this.backMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.2, metalness: 0, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.BackSide });
@@ -171,9 +161,9 @@ export class Viewer {
     this.dof = new DepthOfField();
 
     this.opts = {
-      style: 'solid', material: 'matte', colouring: 'origin', palette: [[0.8, 0.8, 0.8]],
+      body: 'faces', material: 'matte', colouring: 'origin', palette: [[0.8, 0.8, 0.8]],
       edge: 0.5, lines: 'drawn', hidden: 0, depthWidth: 0, fov: 30, blur: 0, focus: 0.5, gap: 0, thick: 0.3, filmBand: 2.5, spin: false, ink: 'auto', dark: false,
-      iri: { bands: 1, angle: 1, holo: 0, cycles: 1 }, hue: 230, chroma: 0.12, spec: 0, rough: 0.35, ior: 1.5, sss: 0, inner: 0, fog: 0, form: 'faces', tubeWidth: 0.15, tubeSmooth: 2, glow: 0, metal: 0, inset: 0, grain: 0,
+      iri: { bands: 1, angle: 1, holo: 0, cycles: 1 }, hue: 230, chroma: 0.12, spec: 0, rough: 0.35, ior: 1.5, sss: 0, inner: 0, fog: 0, tubeWidth: 0.15, tubeSmooth: 2, glow: 0, inset: 0, grain: 0,
       orient: 'free', ground: 'none', lift: 0, elev: 0, azim: 0, light: 'soft', stage: '#ffffff',
     };
     this.faceOrbit = null;
@@ -321,25 +311,35 @@ export class Viewer {
 
   // ---------- look ----------
 
+  // What the options make of the body: frame (the edges alone), glass (see-through faces), the
+  // form drawn in place of the faces (soft or tubes, else faces), film (the iridescent colour), and
+  // see-through (one sees the back: glass or the edges alone), which decides the automatic edge
+  // colour and whether hidden lines can show. The path tracer and the Blender scene ask too.
+  kind() {
+    const o = this.opts, form = o.body === 'soft' || o.body === 'tubes' ? o.body : 'faces';
+    const frame = o.body === 'lines', glass = !frame && form === 'faces' && o.material === 'glass';
+    return { frame, glass, form, seeThrough: frame || glass, film: !frame && form === 'faces' && o.material === 'iridescent' };
+  }
+
   set(opts) {
-    const prev = this.opts;
+    const prev = this.opts, before = this.mesh ? this.kind() : null;
     this.opts = { ...prev, ...opts };
-    const o = this.opts;
-    const glass = o.style === 'glass', frame = o.style === 'frame';
-    this.backs.visible = glass;
-    const look = LOOKS[o.material] || LOOKS.matte;
-    for (const k of ['roughness', 'metalness', 'specularIntensity', 'clearcoat', 'clearcoatRoughness', 'iridescence', 'iridescenceIOR', 'iridescenceThicknessRange']) {
-      if (look[k] !== undefined) { this.faceMat[k] = look[k]; if (k !== 'roughness') this.backMat[k] = look[k]; }
+    const o = this.opts, k = this.kind(), S = surface(o);
+    const { glass, frame } = k;
+    // the faces' material (surface.js); glass and the frame are drawn their own way
+    for (const m of [this.faceMat, this.backMat]) {
+      m.metalness = S.metalness;
+      m.specularIntensity = glass ? 0 : S.specular;
+      m.clearcoat = S.clearcoat;
+      m.clearcoatRoughness = 0.08;
     }
-    this.scene.environmentIntensity = look.env * (o.light === 'none' ? 0.1 : 1);
-    const iri = o.material === 'iridescent' && !glass;
-    this.uniforms.uFilm.value = iri ? 1 : 0;
-    if (o.material === 'iridescent') {
-      // the sliders' shine: the specular layer and its roughness; the environment's reflection
-      // comes with it
-      this.faceMat.specularIntensity = this.backMat.specularIntensity = o.spec;
-      this.faceMat.roughness = o.rough;
-      this.scene.environmentIntensity = (look.env + 0.4 * o.spec) * (o.light === 'none' ? 0.1 : 1);
+    this.faceMat.roughness = glass ? 0.15 : S.roughness;
+    this.uniforms.uGlow.value = GLOW * S.glow;
+    // the environment lights diffusely, and is what shiny materials reflect
+    const env = S.specular > 0 ? 0.6 + 0.2 * S.specular * (1 - S.roughness) + 0.2 * S.metalness : 0.6;
+    this.scene.environmentIntensity = env * (o.light === 'none' ? 0.1 : 1);
+    this.uniforms.uFilm.value = k.film ? 1 : 0;
+    if (k.film) {
       const w = o.iri;
       this.uniforms.uIriW.value.set(w.bands, w.angle, w.holo);
       this.uniforms.uIriCycles.value = w.cycles;
@@ -349,7 +349,6 @@ export class Viewer {
     this.faceMat.transparent = glass;
     this.faceMat.opacity = glass ? 0.35 : 1;
     this.faceMat.depthWrite = !glass;
-    if (glass) this.faceMat.roughness = Math.min(look.roughness, 0.15);
     // the frame is the painted edges alone, seen from both sides, with smooth borders from the
     // multisampling; flat tiles have two sides too
     this.faceMat.side = frame || (o.gap > 0 && o.thick === 0) ? THREE.DoubleSide : THREE.FrontSide;
@@ -361,16 +360,16 @@ export class Viewer {
     const stage = new THREE.Color(o.stage);
     this.stageMat.color.copy(stage); this.wall.children[0].material.color.copy(stage);
     this.orient();
-    // auto: dark lines on solid faces, otherwise whatever stands out from the background
-    const ink = o.ink === 'auto' ? (o.style === 'solid' || !o.dark ? 'dark' : 'light') : o.ink;
+    // auto: dark lines on what hides the background, otherwise whatever stands out from it
+    const ink = o.ink === 'auto' ? (!k.seeThrough || !o.dark ? 'dark' : 'light') : o.ink;
     // the colour ink is the palette's first colour, darker
     if (ink === 'colour') this.uniforms.uInk.value.setRGB(...o.palette[0].map(x => 0.35 * x));
     else this.uniforms.uInk.value.set(ink === 'light' ? 0xeeeeea : 0x1c1c20);
-    if (this.mesh && (prev.colouring !== o.colouring || prev.palette !== o.palette || prev.material !== o.material || prev.style !== o.style)) this.recolour();
+    if (this.mesh && (prev.colouring !== o.colouring || prev.palette !== o.palette || before.film !== k.film)) this.recolour();
     // detached faces: new faces when tiles come or go, or gain or lose their thickness
     if (this.mesh && this.tiling() !== this.tiles) { this.shape(); this.setPositions(this.raw); }
     else if (this.mesh && ((this.tiles && (prev.gap !== o.gap || prev.thick !== o.thick)) || prev.filmBand !== o.filmBand)) this.setPositions(this.raw);
-    if (this.mesh && (prev.form !== o.form || prev.tubeWidth !== o.tubeWidth || prev.tubeSmooth !== o.tubeSmooth || prev.inset !== o.inset)) this.buildForms();
+    if (this.mesh && (before.form !== k.form || prev.tubeWidth !== o.tubeWidth || prev.tubeSmooth !== o.tubeSmooth || prev.inset !== o.inset)) this.buildForms();
     this.showForms();
     if (prev.fov !== o.fov) this.resize();
     this.request();
@@ -381,7 +380,8 @@ export class Viewer {
   buildForms() {
     const o = this.opts, P = this.mesh, p = this.pos;
     this.formData = this.insetData = null;
-    if (!P || o.form === 'faces' && !(o.inset > 0)) { this.showForms(); return; }
+    const form = this.kind().form;
+    if (!P || form === 'faces' && !(o.inset > 0)) { this.showForms(); return; }
     const faces = Array.from({ length: P.nf }, (_, f) => Array.from(P.fv.slice(P.fo[f], P.fo[f + 1])));
     const put = (mesh, m) => {
       const t = triangles(m.faces, m.pos), g = new THREE.BufferGeometry();
@@ -393,10 +393,10 @@ export class Viewer {
     };
     let soft = null;
     const smoothed = () => soft || (soft = smooth(faces, p, SOFT_LEVELS));
-    if (o.form === 'tubes') {
+    if (form === 'tubes') {
       const w = o.tubeWidth * this.meanEdge, L = lattice(faces, p, w, w);
       this.formData = smooth(L.faces, L.pos, o.tubeSmooth);
-    } else if (o.form === 'soft') this.formData = smoothed();
+    } else if (form === 'soft') this.formData = smoothed();
     if (this.formData) put(this.form, this.formData);
     if (o.inset > 0) {
       // the smooth shape shrunk towards the centre
@@ -409,20 +409,22 @@ export class Viewer {
     this.showForms();
   }
 
-  // which form shows, and its material: the first palette colour, its metal, glow and roughness
+  // which form shows, and its material: the first palette colour (the tone) and the surface
   showForms() {
-    const o = this.opts, other = o.form !== 'faces';
+    const o = this.opts, k = this.kind(), other = k.form !== 'faces', S = surface(o);
     this.faces.visible = !other;
-    this.backs.visible = !other && o.style === 'glass';
+    this.backs.visible = !other && k.glass;
     this.form.visible = other && !!this.formData;
     this.inset.visible = o.inset > 0 && !!this.insetData;
     const tone = new THREE.Color(...o.palette[0]);
     this.formMat.color.copy(tone);
-    this.formMat.metalness = o.metal;
-    this.formMat.roughness = o.rough;
+    this.formMat.metalness = S.metalness;
+    this.formMat.roughness = S.roughness;
+    this.formMat.specularIntensity = S.specular;
+    this.formMat.clearcoat = S.clearcoat;
+    this.formMat.clearcoatRoughness = 0.08;
     this.formMat.emissive.copy(tone);
-    this.formMat.emissiveIntensity = GLOW * o.glow;
-    this.formMat.specularIntensity = o.material === 'matte' && !o.metal ? 0 : 1;
+    this.formMat.emissiveIntensity = GLOW * S.glow;
   }
 
   // The width of a line drawn on the screen, in pixels: a fraction of the picture, so that an
@@ -443,12 +445,12 @@ export class Viewer {
   recolour() {
     const m = this.mesh, o = this.opts, S = this.shown;
     const C = this.faces.geometry.attributes.color, ca = C.array;
-    const sides = m.census.map(([s]) => s), pal = o.palette;
+    const sides = m.census.map(([s]) => s), pal = o.palette, film = this.kind().film;
     const colourOf = f => {
       const key = o.colouring === 'origin' ? m.ftags[f]
         : o.colouring === 'sides' ? sides.indexOf(m.fo[f + 1] - m.fo[f])
         : o.colouring === 'orbit' && this.faceOrbit ? this.faceOrbit[f] : 0;
-      return o.material === 'iridescent' && o.style !== 'glass' ? WHITE : pal[key % pal.length];
+      return film ? WHITE : pal[key % pal.length];
     };
     let k = 0;
     // a tile takes its face's colour
@@ -689,7 +691,7 @@ export class Viewer {
     // with depth of field, through the blur pass; frame faces show only their edges, which are
     // no surface to focus on
     const blur = this.blurPixels();
-    if (blur) this.dof.render(this.renderer, this.scene, this.camera, blur, this.opts.style === 'frame' ? [this.faces, this.backs] : [this.backs]);
+    if (blur) this.dof.render(this.renderer, this.scene, this.camera, blur, this.kind().frame ? [this.faces, this.backs] : [this.backs]);
     else this.renderer.render(this.scene, this.camera);
     this.drawLines(false);
     this.drawGrain();
@@ -702,9 +704,10 @@ export class Viewer {
   // since the tracer cannot paint bands onto the faces.
   drawLines(traced) {
     const o = this.opts;
-    if (o.lines !== 'drawn' && !(traced && o.edge > 0) || o.form !== 'faces') return;
+    const k = this.kind();
+    if (o.lines !== 'drawn' && !(traced && o.edge > 0) || k.form !== 'faces') return;
     this.lines.draw(this.renderer, this.scene, this.camera, this.group, {
-      width: this.linePixels(), depth: o.depthWidth, hidden: o.style === 'solid' ? 0 : o.hidden, ink: this.uniforms.uInk.value, hide: [this.stage],
+      width: this.linePixels(), depth: o.depthWidth, hidden: k.seeThrough ? o.hidden : 0, ink: this.uniforms.uInk.value, hide: [this.stage],
       blur: this.blurPixels(),
     });
   }

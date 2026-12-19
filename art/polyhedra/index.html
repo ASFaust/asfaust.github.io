@@ -180,149 +180,133 @@
         <summary>Appearance</summary>
         <div class="params">
           <div class="param wide">
-            <label for="p-look"><span>Look</span></label>
-            <small>a starting point: each look sets the controls below and shows only the ones it uses; Custom shows them all</small>
-            <select id="p-look">
-              <option value="custom">Custom</option>
-              <option value="paper">Paper drawing</option>
-              <option value="mathy">Mathy</option>
-              <option value="sculpture">Sculpture</option>
-              <option value="tiles">Detached tiles</option>
-              <option value="glass">Glass</option>
-              <option value="iridescent">Iridescent</option>
-              <option value="godrays">Godrays</option>
-              <option value="tubes">Tubes</option>
-              <option value="glow">Glowing lines</option>
-              <option value="soft">Soft</option>
-            </select>
+            <label for="p-preset"><span>Start from</span></label>
+            <small>sets everything below, and the background, ground and light, to a look; then change what you like</small>
+            <select id="p-preset"><option value="">Choose a look…</option></select>
           </div>
-          <div class="param" data-k="form">
-            <label for="p-form"><span>Form</span></label>
-            <small>the faces as they are, smoothed into a soft body, or tubes along the edges</small>
-            <select id="p-form">
-              <option value="faces">Faces</option>
-              <option value="soft">Soft (smoothed)</option>
-              <option value="tubes">Tubes</option>
-            </select>
+
+          <h4 class="group wide">Body</h4>
+          <div class="param wide">
+            <div class="seg" id="p-body" role="radiogroup" aria-label="Body">
+              <button type="button" data-v="faces" title="The faces, flat">Faces</button>
+              <button type="button" data-v="soft" title="The faces smoothed into a soft body">Soft</button>
+              <button type="button" data-v="tubes" title="Tubes along the edges, the faces open">Tubes</button>
+              <button type="button" data-v="lines" title="Only the edges, like a drawing">Edges only</button>
+            </div>
           </div>
-          <div class="param" data-k="tubewidth">
-            <label for="p-tubewidth"><span>Tube width</span><span id="v-tubewidth"></span></label>
-            <small>in edge lengths</small>
+          <div class="param" data-show="detach">
+            <label for="p-gap"><span>Detach</span><span id="v-gap"></span></label>
+            <small>shrinks every face, so each is a tile of its own</small>
+            <input type="range" id="p-gap" min="0" max="0.6" step="0.02">
+          </div>
+          <div class="param" data-show="thick">
+            <label for="p-thick"><span>Thickness</span><span id="v-thick"></span></label>
+            <small>the tiles as slabs, in edge lengths; 0 flat</small>
+            <input type="range" id="p-thick" min="0" max="1" step="0.05">
+          </div>
+          <div class="param" data-show="tubes">
+            <label for="p-tubewidth"><span>Width</span><span id="v-tubewidth"></span></label>
+            <small>of the tubes, in edge lengths</small>
             <input type="range" id="p-tubewidth" min="0.01" max="0.4" step="0.01">
           </div>
-          <div class="param" data-k="tubesmooth">
+          <div class="param" data-show="tubes">
             <label for="p-tubesmooth"><span>Rounding</span><span id="v-tubesmooth"></span></label>
-            <small>0: straight square bars; 1–2: smoothed into round, organic tubes that web out where edges meet</small>
+            <small>0 square bars; 2 round tubes that web out where edges meet</small>
             <input type="range" id="p-tubesmooth" min="0" max="2" step="1">
           </div>
-          <div class="param" data-k="glow">
-            <label for="p-glow"><span>Glow</span><span id="v-glow"></span></label>
-            <small>the tubes give off light in their colour</small>
-            <input type="range" id="p-glow" min="0" max="1" step="0.05">
+          <div class="param">
+            <label for="p-core"><span>Core</span><span id="v-core"></span></label>
+            <small>a smooth metal body inside, this fraction of the size</small>
+            <input type="range" id="p-core" min="0" max="0.95" step="0.05">
           </div>
-          <div class="param" data-k="metal">
-            <label for="p-metal"><span>Metal</span><span id="v-metal"></span></label>
-            <small>how metallic the soft body or the tubes are</small>
-            <input type="range" id="p-metal" min="0" max="1" step="0.05">
+
+          <h4 class="group wide" data-show="material">Material</h4>
+          <div class="param wide" data-show="material">
+            <div class="seg" id="p-material" role="radiogroup" aria-label="Material">
+              <button type="button" data-v="matte" title="No shine at all: every face's brightness shows only how it is turned">Matte</button>
+              <button type="button" data-v="glossy" title="A clear coat with highlights">Glossy</button>
+              <button type="button" data-v="metal" title="Reflects its surroundings, in its own colour">Metal</button>
+              <button type="button" data-v="glass" title="See-through; refracts with RT and in Blender">Glass</button>
+              <button type="button" data-v="iridescent" title="A rainbow that changes across the faces and with the view">Iridescent</button>
+              <button type="button" data-v="glow" title="Gives off light in its colour">Glowing</button>
+            </div>
+            <div class="note" id="material-note"></div>
           </div>
-          <div class="param" data-k="inset">
-            <label for="p-inset"><span>Inset</span><span id="v-inset"></span></label>
-            <small>a smooth metallic body inside, this fraction of the size, that reflects the glow</small>
-            <input type="range" id="p-inset" min="0" max="0.95" step="0.05">
-          </div>
-          <div class="param" data-k="tone">
-            <label><span>Tone</span></label>
-            <small>the one colour of the faces</small>
-            <oklch-picker id="p-tone" aria-label="Tone"></oklch-picker>
-          </div>
-          <div class="param" data-k="grain">
-            <label for="p-grain"><span>Grain</span><span id="v-grain"></span></label>
-            <small>specks and a soft mottle over the whole picture, like paper</small>
-            <input type="range" id="p-grain" min="0" max="1" step="0.05">
-          </div>
-          <div class="param" data-k="sss">
-            <label for="p-sss"><span>Subsurface</span><span id="v-sss"></span></label>
-            <small>light that enters the surface and spreads, softening it like wax or marble; with RT and in the Blender scene</small>
-            <input type="range" id="p-sss" min="0" max="1" step="0.05">
-          </div>
-          <div class="param" data-k="style">
-            <label for="p-style"><span>Style</span></label>
-            <select id="p-style">
-              <option value="solid">Solid</option>
-              <option value="glass">Glass</option>
-              <option value="frame">Frame (edges only)</option>
-            </select>
-          </div>
-          <div class="param" id="ior-param" data-k="ior">
-            <label for="p-ior"><span>Refraction</span><span id="v-ior"></span></label>
-            <small>glass: the index of refraction, 1 bends nothing, water 1.33, glass 1.5, diamond 2.4; with RT and in the Blender scene</small>
-            <input type="range" id="p-ior" min="1" max="2.5" step="0.01">
-          </div>
-          <div class="param" data-k="material">
-            <label for="p-material"><span>Material</span></label>
-            <select id="p-material">
-              <option value="matte">Matte</option>
-              <option value="glossy">Glossy</option>
-              <option value="iridescent">Iridescent</option>
-            </select>
-          </div>
-          <div class="param iri" data-k="iri">
-            <label for="p-ibands"><span>Bands</span><span id="v-ibands"></span></label>
-            <small>iridescent: waves of colour sweeping across the whole shape</small>
-            <input type="range" id="p-ibands" min="0" max="2" step="0.05">
-          </div>
-          <div class="param iri" data-k="iri">
-            <label for="p-filmband"><span>Band width</span><span id="v-filmband"></span></label>
-            <small>how wide those waves are, in edge lengths</small>
-            <input type="range" id="p-filmband" min="0.5" max="10" step="0.1">
-          </div>
-          <div class="param iri" data-k="iri">
-            <label for="p-iangle"><span>Angle</span><span id="v-iangle"></span></label>
-            <small>colour that changes as a face turns away from you</small>
-            <input type="range" id="p-iangle" min="0" max="2" step="0.05">
-          </div>
-          <div class="param iri" data-k="iri">
-            <label for="p-iholo"><span>Holo</span><span id="v-iholo"></span></label>
-            <small>colour from where the view reflects to, like a hologram foil</small>
-            <input type="range" id="p-iholo" min="0" max="2" step="0.05">
-          </div>
-          <div class="param iri" data-k="iri">
-            <label for="p-icycles"><span>Cycles</span><span id="v-icycles"></span></label>
-            <small>times round the colour wheel for all of the above together</small>
-            <input type="range" id="p-icycles" min="0" max="4" step="0.05">
-          </div>
-          <div class="param shine" data-k="shine">
-            <label for="p-spec"><span>Specular</span><span id="v-spec"></span></label>
-            <small>shine: highlights and reflections</small>
-            <input type="range" id="p-spec" min="0" max="1" step="0.05">
-          </div>
-          <div class="param" id="rough-param" data-k="rough">
+          <div class="param" data-show="rough">
             <label for="p-rough"><span>Roughness</span><span id="v-rough"></span></label>
             <small>how blurred the shine is</small>
             <input type="range" id="p-rough" min="0" max="1" step="0.05">
           </div>
-          <div class="param" data-k="gap">
-            <label for="p-gap"><span>Detach faces</span><span id="v-gap"></span></label>
-            <small>shrinks every face towards its centre, so each becomes a tile of its own</small>
-            <input type="range" id="p-gap" min="0" max="0.6" step="0.02">
+          <div class="param" data-show="sss">
+            <label for="p-sss"><span>Subsurface <em>RT</em></span><span id="v-sss"></span></label>
+            <small>light that enters and spreads, like wax or marble</small>
+            <input type="range" id="p-sss" min="0" max="1" step="0.05">
           </div>
-          <div class="param" data-k="thick">
-            <label for="p-thick"><span>Tile thickness</span><span id="v-thick"></span></label>
-            <small>detached faces as solid slabs, this many edge lengths deep; 0 leaves them flat</small>
-            <input type="range" id="p-thick" min="0" max="1" step="0.05">
+          <div class="param" data-show="ior">
+            <label for="p-ior"><span>Refraction <em>RT</em></span><span id="v-ior"></span></label>
+            <small>1 bends nothing, water 1.33, glass 1.5, diamond 2.4</small>
+            <input type="range" id="p-ior" min="1" max="2.5" step="0.01">
           </div>
-          <div class="param" id="colouring-param" data-k="colouring">
-            <label for="p-colouring"><span>Colour faces by</span></label>
+          <div class="param" data-show="glow">
+            <label for="p-glow"><span>Glow</span><span id="v-glow"></span></label>
+            <small>how bright the light it gives off</small>
+            <input type="range" id="p-glow" min="0" max="1" step="0.05">
+          </div>
+          <div class="param" data-show="iri">
+            <label for="p-ibands"><span>Bands</span><span id="v-ibands"></span></label>
+            <small>waves of colour across the whole shape</small>
+            <input type="range" id="p-ibands" min="0" max="2" step="0.05">
+          </div>
+          <div class="param" data-show="iri">
+            <label for="p-spec"><span>Shine</span><span id="v-spec"></span></label>
+            <small>highlights and reflections</small>
+            <input type="range" id="p-spec" min="0" max="1" step="0.05">
+          </div>
+          <details class="more wide" data-show="iri">
+            <summary>More of the rainbow</summary>
+            <div class="params">
+              <div class="param">
+                <label for="p-filmband"><span>Band width</span><span id="v-filmband"></span></label>
+                <small>how wide the waves are, in edge lengths</small>
+                <input type="range" id="p-filmband" min="0.5" max="10" step="0.1">
+              </div>
+              <div class="param">
+                <label for="p-iangle"><span>Angle</span><span id="v-iangle"></span></label>
+                <small>colour that changes as a face turns away</small>
+                <input type="range" id="p-iangle" min="0" max="2" step="0.05">
+              </div>
+              <div class="param">
+                <label for="p-iholo"><span>Holo</span><span id="v-iholo"></span></label>
+                <small>colour from where the view reflects to, like a hologram foil</small>
+                <input type="range" id="p-iholo" min="0" max="2" step="0.05">
+              </div>
+              <div class="param">
+                <label for="p-icycles"><span>Cycles</span><span id="v-icycles"></span></label>
+                <small>times round the colour wheel for all of these together</small>
+                <input type="range" id="p-icycles" min="0" max="4" step="0.05">
+              </div>
+            </div>
+          </details>
+
+          <h4 class="group wide" data-show="colour">Colour</h4>
+          <div class="param" data-show="colouring">
+            <label for="p-colouring"><span>Colour</span></label>
+            <small>one colour, or a palette colour per kind of face</small>
             <select id="p-colouring">
-              <option value="origin">Origin</option>
-              <option value="sides">Number of sides</option>
-              <option value="orbit">Symmetry orbit</option>
               <option value="single">One colour</option>
+              <option value="sides">By number of sides</option>
+              <option value="orbit">By symmetry orbit</option>
+              <option value="origin">By origin</option>
             </select>
           </div>
-          <div class="param wide" id="palette-param" data-k="palette">
+          <div class="param" data-show="tone">
+            <label><span>Tone</span></label>
+            <small>the one colour</small>
+            <oklch-picker id="p-tone" aria-label="Tone"></oklch-picker>
+          </div>
+          <div class="param" data-show="palette">
             <label for="p-palette"><span>Palette</span></label>
-            <small>colour k of the palette goes to the k-th kind of face; click a swatch to change it</small>
+            <small>click a swatch to change it</small>
             <select id="p-palette">
               <option value="generated">Generated from hue</option>
               <option value="pastel">Pastel</option>
@@ -336,47 +320,49 @@
             </select>
             <div class="swatches"><span id="swatches"></span><button type="button" id="swatch-add" title="Add a colour">+</button><button type="button" id="swatch-remove" title="Remove the last colour">−</button></div>
           </div>
-          <div class="param" id="hue-param" data-k="hue">
+          <div class="param" data-show="hue">
             <label for="p-hue"><span>Hue</span><span id="v-hue"></span></label>
             <input type="range" id="p-hue" min="0" max="359" step="1">
           </div>
-          <div class="param" id="chroma-param" data-k="chroma">
+          <div class="param" data-show="hue">
             <label for="p-chroma"><span>Chroma</span><span id="v-chroma"></span></label>
             <input type="range" id="p-chroma" min="0" max="0.25" step="0.01">
           </div>
-          <div class="param" data-k="edge">
-            <label for="p-edge"><span>Edges</span><span id="v-edge"></span></label>
-            <small>width of the lines: relative to the edge length when painted, to the picture otherwise</small>
+
+          <h4 class="group wide" data-show="edges">Edges</h4>
+          <div class="param" data-show="edges">
+            <label for="p-edge"><span>Width</span><span id="v-edge"></span></label>
+            <small>0 draws none</small>
             <input type="range" id="p-edge" min="0" max="1" step="0.05">
           </div>
-          <div class="param" data-k="lines">
-            <label for="p-lines"><span>Edge type</span></label>
-            <small>&nbsp;</small>
+          <div class="param" data-show="edgekind">
+            <label for="p-lines"><span>Kind</span></label>
+            <small>drawn over the picture, or painted onto the faces</small>
             <select id="p-lines">
-              <option value="painted">Painted on the faces</option>
+              <option value="drawn">Drawn</option>
+              <option value="painted">Painted</option>
               <option value="screen">Painted, even width</option>
-              <option value="drawn">Drawn on the screen</option>
             </select>
           </div>
-          <div class="param" id="depthwidth-param" data-k="depthwidth">
-            <label for="p-depthwidth"><span>Thinner with depth</span><span id="v-depthwidth"></span></label>
-            <small>how much farther lines thin out</small>
-            <input type="range" id="p-depthwidth" min="0" max="1" step="0.05">
-          </div>
-          <div class="param" id="hidden-param" data-k="hidden">
-            <label for="p-hidden"><span>Hidden lines</span><span id="v-hidden"></span></label>
-            <small>0 leaves out the lines behind, 1 draws them like the others; glass and frame only</small>
-            <input type="range" id="p-hidden" min="0" max="1" step="0.05">
-          </div>
-          <div class="param" data-k="ink">
-            <label for="p-ink"><span>Edge colour</span></label>
-            <small>&nbsp;</small>
+          <div class="param" data-show="edgekind">
+            <label for="p-ink"><span>Colour</span></label>
+            <small>automatic: whatever stands out</small>
             <select id="p-ink">
               <option value="auto">Automatic</option>
               <option value="dark">Dark</option>
               <option value="light">Light</option>
-              <option value="colour">Colour</option>
+              <option value="colour">From the palette</option>
             </select>
+          </div>
+          <div class="param" data-show="hidden">
+            <label for="p-hidden"><span>Hidden lines</span><span id="v-hidden"></span></label>
+            <small>the lines behind: 0 leaves them out</small>
+            <input type="range" id="p-hidden" min="0" max="1" step="0.05">
+          </div>
+          <div class="param" data-show="depthwidth">
+            <label for="p-depthwidth"><span>Thinner with depth</span><span id="v-depthwidth"></span></label>
+            <small>how much farther lines thin out</small>
+            <input type="range" id="p-depthwidth" min="0" max="1" step="0.05">
           </div>
         </div>
       </details>
@@ -384,33 +370,10 @@
       <details open>
         <summary>Scene</summary>
         <div class="params">
-          <div class="param wide">
-            <label for="p-orient"><span>Orientation</span></label>
-            <small>free: dragging turns the shape; a symmetric view stands it on a face, vertex or edge, and dragging moves the camera round it</small>
-            <select id="p-orient"><option value="free">Free</option></select>
-          </div>
+          <h4 class="group wide">Background</h4>
           <div class="param">
-            <label for="p-ground"><span>Ground</span></label>
-            <small>&nbsp;</small>
-            <select id="p-ground">
-              <option value="none">None</option>
-              <option value="floor">Floor</option>
-              <option value="backdrop">Backdrop</option>
-            </select>
-          </div>
-          <div class="param">
-            <label for="p-lift"><span>Height above the ground</span><span id="v-lift"></span></label>
-            <small>0 sits on it</small>
-            <input type="range" id="p-lift" min="0" max="1" step="0.05">
-          </div>
-          <div class="param">
-            <label for="p-elev"><span>Camera height</span><span id="v-elev"></span></label>
-            <small>the angle above the horizon</small>
-            <input type="range" id="p-elev" min="-89" max="89" step="1">
-          </div>
-          <div class="param">
-            <label for="p-bg"><span>Background</span></label>
-            <small>starts as the page's theme</small>
+            <label for="p-bg"><span>Colour</span></label>
+            <small>follows the page's theme until chosen</small>
             <select id="p-bg">
               <option value="light">Light</option>
               <option value="dark">Dark</option>
@@ -418,7 +381,30 @@
             </select>
           </div>
           <div class="param">
-            <label for="p-light"><span>Light</span></label>
+            <label for="p-grain"><span>Grain</span><span id="v-grain"></span></label>
+            <small>specks and a soft mottle over the whole picture, like paper</small>
+            <input type="range" id="p-grain" min="0" max="1" step="0.05">
+          </div>
+
+          <h4 class="group wide">Ground</h4>
+          <div class="param">
+            <label for="p-ground"><span>Kind</span></label>
+            <small>a floor, or a backdrop curving up behind</small>
+            <select id="p-ground">
+              <option value="none">None</option>
+              <option value="floor">Floor</option>
+              <option value="backdrop">Backdrop</option>
+            </select>
+          </div>
+          <div class="param" data-show="lift">
+            <label for="p-lift"><span>Height above it</span><span id="v-lift"></span></label>
+            <small>0 sits on it</small>
+            <input type="range" id="p-lift" min="0" max="1" step="0.05">
+          </div>
+
+          <h4 class="group wide">Light</h4>
+          <div class="param">
+            <label for="p-light"><span>From</span></label>
             <small>where the main light comes from</small>
             <select id="p-light">
               <option value="soft">Upper left</option>
@@ -430,13 +416,25 @@
           </div>
           <div class="param">
             <label for="p-inner"><span>Light inside</span><span id="v-inner"></span></label>
-            <small>a warm light at the centre of the shape, shining out between detached faces</small>
+            <small>a warm light at the centre, shining out between detached faces</small>
             <input type="range" id="p-inner" min="0" max="1" step="0.05">
           </div>
           <div class="param">
-            <label for="p-fog"><span>Fog</span><span id="v-fog"></span></label>
-            <small>haze round the shape that shows the light's shafts; with RT and in the Blender scene</small>
+            <label for="p-fog"><span>Fog <em>RT</em></span><span id="v-fog"></span></label>
+            <small>haze that shows the light's shafts</small>
             <input type="range" id="p-fog" min="0" max="1" step="0.05">
+          </div>
+
+          <h4 class="group wide">Camera</h4>
+          <div class="param wide">
+            <label for="p-orient"><span>Orientation</span></label>
+            <small>free: dragging turns the shape; a symmetric view stands it on a face, vertex or edge, and dragging moves the camera round it</small>
+            <select id="p-orient"><option value="free">Free</option></select>
+          </div>
+          <div class="param">
+            <label for="p-elev"><span>Camera height</span><span id="v-elev"></span></label>
+            <small>the angle above the horizon</small>
+            <input type="range" id="p-elev" min="-89" max="89" step="1">
           </div>
           <div class="param">
             <label for="p-fov"><span>Perspective</span><span id="v-fov"></span></label>
@@ -445,43 +443,43 @@
           </div>
           <div class="param">
             <label for="p-blur"><span>Depth of field</span><span id="v-blur"></span></label>
-            <small>the lens opening, as a fraction of the shape's size; the fast view shows it too, roughly</small>
+            <small>the lens opening, as a fraction of the shape's size</small>
             <input type="range" id="p-blur" min="0" max="1" step="0.01">
           </div>
-          <div class="param">
+          <div class="param" data-show="focus">
             <label for="p-focus"><span>Focus</span><span id="v-focus"></span></label>
-            <small>where it is sharp: from the nearest point of the shape (0) to its farthest (1), as the camera sees it now</small>
+            <small>where it is sharp: 0 the shape's nearest point, 1 its farthest, as the camera sees it now</small>
             <input type="range" id="p-focus" min="0" max="1" step="0.01">
           </div>
-          <div class="param check">
+          <div class="param check wide">
             <label><input type="checkbox" id="p-spin"> <span>Turn by itself</span></label>
           </div>
         </div>
       </details>
 
-      <details>
+      <details open>
         <summary>Export</summary>
         <div class="params">
           <div class="param wide">
-            <label for="p-size"><span>Image size</span></label>
-            <small>renders the current view again at this size and saves it as PNG</small>
-            <div class="row">
-              <select id="p-size">
-                <option value="1024">1024 × 1024</option>
-                <option value="2048" selected>2048 × 2048</option>
-                <option value="4096">4096 × 4096</option>
-                <option value="8192">8192 × 8192</option>
-              </select>
-              <button id="exportBtn" type="button">Render &amp; save</button>
+            <label><span>Final picture</span></label>
+            <small>render the current view again at this size here, or save it as a Blender scene and render it there with Cycles: <code>blender -b --python file.py -- --render out.png</code>, or <code>blender --python file.py</code> to open it</small>
+            <div class="row export-row">
+              <button id="exportBtn" type="button">Render &amp; save PNG</button>
+              <button id="blendBtn" type="button">Save Blender scene</button>
             </div>
           </div>
-          <div class="param check wide">
-            <label><input type="checkbox" id="p-transparent"> <span>Transparent background</span></label>
+          <div class="param">
+            <label for="p-size"><span>Image size</span></label>
+            <select id="p-size">
+              <option value="1024">1024 × 1024</option>
+              <option value="2048" selected>2048 × 2048</option>
+              <option value="4096">4096 × 4096</option>
+              <option value="8192">8192 × 8192</option>
+            </select>
           </div>
           <div class="param">
-            <label for="p-samples"><span>Render samples</span></label>
-            <small>with RT on: rays per pixel in the saved image; more is smoother and slower</small>
-            <select id="p-samples">
+            <label for="p-samples"><span>Samples</span></label>
+            <select id="p-samples" title="Rays per pixel, with RT here and in Blender: more is smoother and slower">
               <option value="64">64</option>
               <option value="256" selected>256</option>
               <option value="1024">1024</option>
@@ -491,13 +489,15 @@
           <div class="param check">
             <label><input type="checkbox" id="p-denoise" checked> <span>Denoise</span></label>
           </div>
+          <div class="param check">
+            <label><input type="checkbox" id="p-transparent"> <span>Transparent background</span></label>
+          </div>
           <div class="param wide">
             <label><span>3D files</span></label>
-            <small>OBJ keeps the polygons; STL is triangles, for 3D printing; the Blender scene is a script that builds this scene for Cycles (<code>blender --python</code> it), at the image size and samples above</small>
+            <small>OBJ keeps the polygons; STL is triangles, for 3D printing</small>
             <div class="row">
               <button id="objBtn" type="button">Save OBJ</button>
               <button id="stlBtn" type="button">Save STL</button>
-              <button id="blendBtn" type="button">Save Blender scene</button>
             </div>
           </div>
         </div>
