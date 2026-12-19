@@ -110,7 +110,7 @@ export function sanitize(s) {
     focus: NUM(s.focus, 0, 1, DEFAULTS.focus),
     spin: typeof s.spin === 'boolean' ? s.spin : DEFAULTS.spin,
     echoSource: ONE(s.echoSource, ['run', 'turn', 'move', 'scale'], DEFAULTS.echoSource),
-    echoFrames: Math.round(NUM(s.echoFrames, 2, 400, DEFAULTS.echoFrames)),
+    echoFrames: Math.round(NUM(s.echoFrames, 2, 2000, DEFAULTS.echoFrames)),
     echoSpacing: ONE(s.echoSpacing, ['time', 'change'], DEFAULTS.echoSpacing),
     echoBlend: ONE(s.echoBlend, BLENDS, DEFAULTS.echoBlend),
     echoOpacity: NUM(s.echoOpacity, 0.01, 1, DEFAULTS.echoOpacity),

@@ -154,7 +154,8 @@ export async function render(size) {
 // ---------- the panel ----------
 
 const SLIDERS = [
-  ['p-echoframes', 'echoFrames', v => String(v)],
+  // on a log scale, 2 to 2000: a print wants hundreds, so the frames' lines blend into a sheet
+  ['p-echoframes', 'echoFrames', v => String(v), p => Math.round(2 * 1000 ** p), v => Math.log(v / 2) / Math.log(1000)],
   ['p-echoopacity', 'echoOpacity', v => v.toFixed(2)],
   // the brightness on a log scale, 1 in the middle: from 0.05 to 20 times the automatic exposure
   ['p-echogain', 'echoGain', v => '× ' + v.toPrecision(2), p => +(0.05 * 400 ** p).toPrecision(3), v => Math.log(v / 0.05) / Math.log(400)],
