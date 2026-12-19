@@ -3,7 +3,8 @@
 // state object (panels change its fields; load() replaces it), viewer the viewer.
 
 import { NUM, ONE, stepsText, parseSteps } from '../realize/chain.js';
-import { BODIES, COLOURINGS, INKS, LINES, GROUNDS, LIGHT_NAMES } from '../render/viewer.js';
+import { BODIES, COLOURINGS, INKS, LINES } from '../render/viewer.js';
+import { GROUNDS, LIGHT_NAMES } from '../render/stage.js';
 import { MATERIALS } from '../render/surface.js';
 import { PALETTES, isHex } from '../render/palettes.js';
 

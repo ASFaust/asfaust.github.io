@@ -3,19 +3,32 @@
 // of the scene as the path tracer (trace.js): the faces with their colours, a material for the
 // viewer's material and style, the stage, the key light as an area light, a gradient sky for the
 // rest of the light, the stage colour as the background, and the camera. The drawn lines become
-// Freestyle lines of the same width.
+// Freestyle lines of the same width, or, with depth of field, thin geometry the lens blurs.
 //
 // Blender is z-up and three.js y-up: (x, y, z) here is (x, -z, y) there, a rotation, so faces keep
 // their winding.
 
 import * as THREE from '../../vendor/three.module.min.js';
 import { filmUV, LIGHTNESS } from './film.js';
-import { FOG_BOX, FOG_DENSITY } from './viewer.js';
+import { FOG_BOX, FOG_DENSITY } from './stage.js';
 import { surface, GLOW } from './surface.js';
 
 const r6 = x => Math.round(x * 1e6) / 1e6;
 const toBlender = v => [r6(v.x), r6(-v.z), r6(v.y)];
 const rgb = c => [r6(c.r), r6(c.g), r6(c.b)];   // linear, as three.js keeps colours
+
+// The page lays the hidden lines over the picture by their strength in display (sRGB) values,
+// Blender in linear light, where the same strength looks much fainter on light grounds (and
+// stronger on dark ones). The strength that gives, over the background, the shade the page shows.
+function linearStrength(a, ink, background) {
+  const lum = c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  const toS = x => x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055;
+  const toL = x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  const i = lum(ink), b = lum(background);
+  if (Math.abs(i - b) < 1e-3) return a;
+  const shown = toL(toS(b) + a * (toS(i) - toS(b)));
+  return Math.min(1, Math.max(0, (shown - b) / (i - b)));
+}
 
 // The scene as data. size is the square picture in pixels; samples, denoise and transparent are
 // the Export panel's.
@@ -74,7 +87,7 @@ export function sceneData(v, { size, samples, denoise, transparent, title }) {
     // depth of field: the lens opening and the sharp distance, in scene units
     lens: (({ diameter, distance }) => ({ diameter: r6(diameter), distance: r6(distance) }))(v.lens()),
     // lines over the picture, as in Render: every edge type becomes drawn lines
-    lines: o.edge > 0 ? { width: r6(o.edge * 0.01 * size), ink: rgb(v.uniforms.uInk.value), hidden: k.seeThrough ? o.hidden : 0 } : null,
+    lines: o.edge > 0 ? { width: r6(o.edge * 0.01 * size), ink: rgb(v.uniforms.uInk.value), hidden: k.seeThrough ? r6(linearStrength(o.hidden, v.uniforms.uInk.value, new THREE.Color(o.stage))) : 0 } : null,
     size, samples, denoise,
   };
   // the other forms (forms.js): their quads in place of the faces, smooth shaded, and the inset
@@ -375,7 +388,8 @@ if DATA['lens']['diameter'] > 0:
 
 # ---------- lines ----------
 
-if DATA['lines']:
+def freestyle_lines(W):
+    """The lines drawn by Freestyle onto the finished picture: exact, but the lens cannot blur them."""
     # every edge of the shape marked, and only those drawn: a face that is not flat would
     # otherwise show the diagonals Blender splits it along
     me = shape.data
@@ -393,7 +407,6 @@ if DATA['lines']:
     fs = layer.freestyle_settings
     for ls in list(fs.linesets):
         fs.linesets.remove(ls)
-    W = DATA['lines']
     sets = [('Lines', 'VISIBLE', 1.0)]
     if W['hidden'] > 0:
         sets.append(('Hidden lines', 'HIDDEN', W['hidden']))
@@ -413,6 +426,84 @@ if DATA['lines']:
         style.thickness = W['width']
         style.thickness_position = 'CENTER'
         style.caps = 'ROUND'
+
+
+def geometry_lines(W):
+    """The lines as thin cones with round joints, as wide on the picture as Freestyle would draw
+    them (each end's radius from its distance), so that the lens blurs them like the rest. Each
+    sits its own radius twice towards the camera, so the faces either side of a valley do not
+    cover it. Flat ink, seen only by the camera and through glass; seen through a see-through
+    surface (the frame, glass) it is dimmed to the hidden lines' strength."""
+    import bmesh
+    from mathutils import Matrix
+    eye = Vector(C['position'])
+    view = (Vector(C['target']) - eye).normalized()
+    per_pixel = 2 * math.tan(math.radians(C['fov']) / 2) / DATA['size']
+    M = shape.matrix_world
+    points, radii = [], []
+    for v in shape.data.vertices:
+        p = M @ v.co
+        r = 0.5 * W['width'] * per_pixel * max((p - eye).dot(view), 1e-6)
+        points.append(p + (eye - p).normalized() * 2 * r)
+        radii.append(r)
+    bm = bmesh.new()
+    for e in shape.data.edges:
+        i, j = e.vertices
+        a, b = points[i], points[j]
+        d = b - a
+        if d.length < 1e-9:
+            continue
+        frame = Matrix.Translation((a + b) / 2) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4()
+        bmesh.ops.create_cone(bm, cap_ends=False, segments=10, radius1=radii[i], radius2=radii[j], depth=d.length, matrix=frame)
+    for p, r in zip(points, radii):
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r, matrix=Matrix.Translation(p))
+    me = bpy.data.meshes.new('Lines')
+    bm.to_mesh(me)
+    bm.free()
+    ink = bpy.data.materials.new('Ink')
+    use_nodes(ink)
+    nodes, links = ink.node_tree.nodes, ink.node_tree.links
+    nodes.remove(nodes['Principled BSDF'])
+    glow = nodes.new('ShaderNodeEmission')
+    glow.inputs['Color'].default_value = (*W['ink'], 1)
+    glow.inputs['Strength'].default_value = 1
+    clear = nodes.new('ShaderNodeBsdfTransparent')
+    path = nodes.new('ShaderNodeLightPath')
+    # behind something: reached through a see-through surface, or not straight from the camera
+    through = nodes.new('ShaderNodeMath')
+    through.operation = 'GREATER_THAN'
+    through.inputs[1].default_value = 0.5
+    links.new(path.outputs['Transparent Depth'], through.inputs[0])
+    behind = nodes.new('ShaderNodeMath')
+    behind.operation = 'MAXIMUM'
+    links.new(through.outputs[0], behind.inputs[0])
+    off = nodes.new('ShaderNodeMath')
+    off.operation = 'SUBTRACT'
+    off.inputs[0].default_value = 1
+    links.new(path.outputs['Is Camera Ray'], off.inputs[1])
+    links.new(off.outputs[0], behind.inputs[1])
+    fade = nodes.new('ShaderNodeMath')
+    fade.operation = 'MULTIPLY'
+    fade.inputs[1].default_value = 1 - W['hidden']
+    links.new(behind.outputs[0], fade.inputs[0])
+    mix = nodes.new('ShaderNodeMixShader')
+    links.new(fade.outputs[0], mix.inputs['Fac'])
+    links.new(glow.outputs[0], mix.inputs[1])
+    links.new(clear.outputs[0], mix.inputs[2])
+    links.new(mix.outputs[0], nodes['Material Output'].inputs['Surface'])
+    me.materials.append(ink)
+    lines = bpy.data.objects.new('Lines', me)
+    scene.collection.objects.link(lines)
+    for ray in ('visible_shadow', 'visible_diffuse', 'visible_glossy', 'visible_volume_scatter'):
+        if hasattr(lines, ray):
+            setattr(lines, ray, False)
+
+
+if DATA['lines']:
+    if DATA['lens']['diameter'] > 0:
+        geometry_lines(DATA['lines'])
+    else:
+        freestyle_lines(DATA['lines'])
 
 # ---------- render settings ----------
 

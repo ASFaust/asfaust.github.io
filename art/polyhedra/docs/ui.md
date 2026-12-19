@@ -1,6 +1,6 @@
 # The Controls: Appearance, Scene, Export
 
-> **Status:** design proposed by a session (2026-12-19), for backlog U2 and U3; under review. Shape and Realization stay as they are (owner: "the graph and realization parts of the right panel are all right already"). **Code:** `index.html`, `js/main.js` (to be split into `js/ui/`). **Backlog:** U2, U3, R24–R26.
+> **Status:** designed and reviewed 2026-12-19, built the same night (U2, U3); owner to judge. Shape and Realization stay as they are (owner: "the graph and realization parts of the right panel are all right already"). **Code:** `index.html`, `js/ui/look.js` (what shows: `SHOW`), `js/ui/presets.js`, `js/ui/state.js` (keys), `js/render/surface.js` (materials). **Backlog:** U2, U3, R24–R26.
 
 ## Why
 

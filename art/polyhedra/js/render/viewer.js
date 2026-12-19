@@ -5,11 +5,14 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { RoomEnvironment } from '../../vendor/RoomEnvironment.js';
 import { Lines } from './lines.js';
 import { tileMesh, tilePositions } from './tiles.js';
-import { filmUV, IRI_GLSL } from './film.js';
+import { filmUV } from './film.js';
 import { smooth, lattice, triangles } from './forms.js';
 import { Grain } from './grain.js';
 import { DepthOfField } from './dof.js';
 import { surface, GLOW } from './surface.js';
+import { paintEdges } from './paint.js';
+import { buildStage, placeStage } from './stage.js';
+import { bindPointer } from './pointer.js';
 
 // what is drawn (docs/ui.md): the faces, the soft or tube forms of forms.js, or the edges alone
 export const BODIES = ['faces', 'soft', 'tubes', 'lines'];
@@ -20,70 +23,15 @@ export const INKS = ['auto', 'dark', 'light', 'colour'];
 export const LINES = ['painted', 'screen', 'drawn'];
 
 const HOME = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35, -0.5, 0));
-export const GROUNDS = ['none', 'floor', 'backdrop'];
-// where the key light comes from, in the camera's frame turned only about the vertical (x right,
-// y up, z towards the camera), so a preset keeps its place in the picture as the camera goes round
-// none: no key light and almost no sky, for a light inside the shape (godrays)
-const LIGHTS = { soft: [-2, 3, 4], top: [0.3, 4, 0.8], side: [-4, 1.2, 0.6], rim: [1.5, 2.5, -3], none: null };
-export const LIGHT_NAMES = Object.keys(LIGHTS);
 const DEG = Math.PI / 180;
-// the fog of RT and the Blender scene: a box this wide (world units: the shape fits the unit
-// sphere) round the shape, and its density at full strength
-export const FOG_BOX = 8, FOG_DENSITY = 0.6;
 // the subdivision levels of the soft form
 const SOFT_LEVELS = 3;
-// the light inside at full strength (candela, falling off with the square of the distance)
-const INNER = 36;
 // the iridescent film carries its own colour (the path tracer multiplies its texture by this)
 const WHITE = [1, 1, 1];
 // Render: trace after this long without a change, up to this many samples
 const STILL_MS = 250, TRACE_MAX = 2048;
 const SPIN = 0.25; // radians per second when turning by itself
 const FAR = 1e9;   // the distance to a line that does not count
-
-// Every triangle drawn carries, at each corner, the signed distances to three lines of its face's
-// boundary: for the fan triangle of side k, the lines through sides k − 1, k and k + 1. Distance
-// to a line is affine in the plane, so it interpolates exactly; the fragment takes the smallest
-// and paints the edge where that is below the half-width. In the frame style everything else is
-// cut away. With uScreen the distances are measured in pixels instead: an affine function divided
-// by the length of its screen gradient is the distance in pixels to where it is zero, so the band
-// keeps its width however the face is tilted (each face paints half the line).
-
-function paintEdges(material, uniforms) {
-  material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 edist;\nvarying vec3 vEdist;\nattribute vec2 film;\nvarying vec2 vFilm;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdist = edist;\nvFilm = film;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uGlow;')
-      .replace('#include <common>', '#include <common>\nuniform float uGlow;\nuniform vec3 uInk;\nuniform float uWidth;\nuniform float uFrame;\nuniform float uScreen;\nuniform float uDepth;\nuniform float uRef;\nuniform float uFilm;\nvarying vec3 vEdist;\nvarying vec2 vFilm;\n' + IRI_GLSL)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        // the iridescent colour, per pixel, from the face's own normal and the view (film.js)
-        if (uFilm > 0.5) {
-          vec3 V = normalize(-vViewPosition), fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
-          diffuseColor.rgb = iriColour(vFilm, dot(fn, V) < 0.0 ? -fn : fn, V, viewMatrix);
-        }
-        float line = 0.0;
-        if (uScreen > 0.5) {
-          vec3 g = vec3(length(vec2(dFdx(vEdist.x), dFdy(vEdist.x))), length(vec2(dFdx(vEdist.y), dFdy(vEdist.y))), length(vec2(dFdx(vEdist.z), dFdy(vEdist.z))));
-          vec3 px = vEdist / max(g, vec3(1e-12));
-          float ed = min(px.x, min(px.y, px.z));
-          float w = uWidth * pow(uRef / vViewPosition.z, uDepth);
-          line = uWidth > 0.0 ? 1.0 - smoothstep(w - 0.5, w + 0.5, ed) : 0.0;
-        } else {
-          float ed = min(vEdist.x, min(vEdist.y, vEdist.z));
-          float fw = fwidth(ed);
-          line = uWidth > 0.0 ? 1.0 - smoothstep(uWidth - fw, uWidth + fw, ed) : 0.0;
-        }
-        diffuseColor.rgb = mix(diffuseColor.rgb, uInk, line);
-        diffuseColor.a = mix(diffuseColor.a, 1.0, line);
-        if (uFrame > 0.5) {
-          if (line < 0.01) discard;
-          diffuseColor.a = line;
-        }`);
-  };
-}
 
 export class Viewer {
   constructor(canvas) {
@@ -95,17 +43,7 @@ export class Viewer {
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.6;
-    this.key = new THREE.DirectionalLight(0xffffff, 1.6);
-    // the shadow on the ground: the shape fits the unit sphere, so a small box around it will do
-    Object.assign(this.key.shadow.camera, { left: -1.6, right: 1.6, top: 1.6, bottom: -1.6, near: 1, far: 14 });
-    this.key.shadow.mapSize.set(2048, 2048);
-    this.key.shadow.bias = -0.0005;
-    this.hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 0.5);
-    // a warm point light at the shape's centre (Scene: Light inside)
-    this.inner = new THREE.PointLight(0xffe8cc, 0, 0, 2);
-    this.scene.add(this.key, this.key.target, this.hemi, this.inner);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    buildStage(this);
 
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.01, 100);
     this.group = new THREE.Group();
@@ -113,24 +51,6 @@ export class Viewer {
     this.scene.add(this.group);
     this.target = new THREE.Vector3();   // the shape's centre, which the camera looks at
 
-    // The stage: a floor, and for the backdrop a wall curving up from it behind the shape. The wall
-    // turns with the camera, so it is always behind; the floor is far wider than the view.
-    this.stageMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, envMapIntensity: 0.15 });
-    this.stage = new THREE.Group();
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), this.stageMat);
-    floor.rotation.x = -Math.PI / 2;
-    this.wall = new THREE.Group();
-    const R = 2.5, back = 3.5;
-    const curve = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 80, 48, 1, true, Math.PI, Math.PI / 2), this.stageMat);
-    curve.rotation.z = Math.PI / 2;
-    curve.position.set(0, R, -back + R);
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(80, 40), this.stageMat);
-    wall.position.set(0, R + 20, -back);
-    this.wall.add(curve, wall);
-    for (const m of [floor, curve, wall]) m.receiveShadow = true;
-    curve.material = this.stageMat.clone(); curve.material.side = THREE.BackSide;
-    this.stage.add(floor, this.wall);
-    this.scene.add(this.stage);
     this.views = [];
 
     this.uniforms = {
@@ -173,7 +93,7 @@ export class Viewer {
     this.spinVel = null;   // [axis, radians per ms] left over from a drag
     this.last = performance.now();
     this.pointers = new Map();
-    this.bindPointer();
+    bindPointer(this);
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
     this.resize();
     this.loop = this.loop.bind(this);
@@ -551,22 +471,7 @@ export class Viewer {
   }
 
   // the stage, the light and the background follow the ground, the light preset and the camera
-  placeStage() {
-    const o = this.opts, on = o.ground !== 'none', az = o.azim * DEG;
-    this.stage.visible = on;
-    this.wall.visible = o.ground === 'backdrop';
-    this.wall.rotation.y = az;
-    this.scene.background = on ? new THREE.Color(o.stage) : null;
-    const dark = o.light === 'none', k = LIGHTS[o.light] || LIGHTS.soft;
-    this.key.position.set(k[0], k[1], k[2]).applyAxisAngle(new THREE.Vector3(0, 1, 0), az).add(this.target);
-    this.key.target.position.copy(this.target);
-    this.key.castShadow = on;
-    this.key.intensity = dark ? 0 : 1.6;
-    this.hemi.intensity = dark ? 0.04 : 0.5;
-    this.inner.position.copy(this.target);
-    this.inner.intensity = INNER * o.inner;
-    this.inner.visible = o.inner > 0;
-  }
+  placeStage() { placeStage(this); }
 
   placeCamera(aspect) {
     const c = this.camera, o = this.opts, fov = o.fov;
@@ -727,60 +632,6 @@ export class Viewer {
     if (this.onOrbit) this.onOrbit(o.azim, o.elev, end);
     this.placeStage();
     this.request();
-  }
-
-  bindPointer() {
-    const el = this.canvas;
-    let pinch = 0, lastT = 0;
-    el.addEventListener('pointerdown', e => {
-      el.setPointerCapture(e.pointerId);
-      this.pointers.set(e.pointerId, [e.clientX, e.clientY]);
-      this.spinVel = null;
-      el.parentElement.classList.add('dragging');
-      lastT = e.timeStamp;
-      if (this.pointers.size === 2) pinch = this.pinchDist();
-    });
-    el.addEventListener('pointermove', e => {
-      const q = this.pointers.get(e.pointerId);
-      if (!q) return;
-      const dx = e.clientX - q[0], dy = e.clientY - q[1];
-      this.pointers.set(e.pointerId, [e.clientX, e.clientY]);
-      if (this.pointers.size === 2) {
-        const d = this.pinchDist();
-        if (pinch) this.setZoom(this.zoom * pinch / d);
-        pinch = d;
-        return;
-      }
-      const size = Math.min(el.clientWidth, el.clientHeight) || 1;
-      // a symmetric view fixes the shape: dragging moves the camera round it instead
-      if (this.view()) { this.orbit(-dx / size * 180, dy / size * 180, false); lastT = e.timeStamp; this.spinVel = null; return; }
-      const angle = Math.hypot(dx, dy) / size * Math.PI;
-      if (!angle) return;
-      const axis = new THREE.Vector3(dy, dx, 0).normalize();
-      this.rotate(axis, angle);
-      const dt = Math.max(1, e.timeStamp - lastT);
-      lastT = e.timeStamp;
-      this.spinVel = [axis, angle / dt];
-    });
-    const up = e => {
-      this.pointers.delete(e.pointerId);
-      pinch = 0;
-      if (!this.pointers.size) {
-        el.parentElement.classList.remove('dragging');
-        if (this.view()) this.orbit(0, 0, true);
-        // keep turning only after a flick, not after holding still
-        if (e.timeStamp - lastT > 60) this.spinVel = null;
-      }
-    };
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-    el.addEventListener('wheel', e => { e.preventDefault(); this.setZoom(this.zoom * Math.exp(e.deltaY * 0.001)); }, { passive: false });
-    el.addEventListener('dblclick', () => this.resetView());
-  }
-
-  pinchDist() {
-    const [a, b] = [...this.pointers.values()];
-    return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
   }
 
   setZoom(z) { this.zoom = Math.min(4, Math.max(0.35, z)); this.request(); }
