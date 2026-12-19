@@ -3,6 +3,7 @@
 //   ui/shape.js     Shape panel           ui/realize.js  Realization panel, the worker, Share
 //   ui/look.js      Appearance and Scene  ui/presets.js  "Start from…"
 //   ui/export.js    Export panel, the toolbar's Save PNG and RT
+//   ui/variations.js  the iridescent variations sheet
 
 import { Viewer } from './render/viewer.js';
 import { INSTANT } from './realize/pipeline.js';
@@ -14,6 +15,7 @@ import { bindLook, showLook } from './ui/look.js';
 import { run, optimize, share, showMix, mixFromLast, setMixWeights } from './ui/realize.js';
 import { buildPickers, setText, randomText, opsPart, FAMILY } from './ui/shape.js';
 import { bindExport } from './ui/export.js';
+import { bindVariations } from './ui/variations.js';
 
 const $ = id => document.getElementById(id);
 
@@ -29,6 +31,7 @@ viewer.onOrbit = (az, el, end) => {
 buildPickers();
 bindLook();
 bindExport();
+bindVariations();
 
 // ---------- shape ----------
 

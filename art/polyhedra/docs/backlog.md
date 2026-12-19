@@ -29,7 +29,7 @@ Print size: A2 at 300 dpi is about 4961 × 7016 px; text as vector (SVG), pictur
 
 | ID | item | done when |
 |---|---|---|
-| C1 | **Iridescent variations sheet**: a grid of random iridescent settings; clicking one adopts it and the next grid varies round it. For tuning the film without the sliders. | The owner finds a setting he likes with it. |
+| C1 | **Built 2026-12-19** (`js/ui/variations.js`, *Try variations…* under Iridescent), owner to try. **Iridescent variations sheet**: a grid of random iridescent settings; clicking one adopts it and the next grid varies round it. For tuning the film without the sliders. | The owner finds a setting he likes with it. |
 | C2 | **Echo render**: many frames of an optimizer run (or of the shape turning) accumulated into one picture: alpha (onion skin), add (light painting on dark), max, min, difference, mask; optional colour over time (hue ramp). | Accumulated pictures at print size from the page. |
 | C3 | **Operator graph poster**: a seed in the middle or at the top, shapes one and two operators away, arrows labelled with the operator, equal shapes merged (found by graph isomorphism, e.g. td = dk, da = j, ad = a, aa = e); layouts radial, tree, or rows by face count; title and labels as SVG. | An SVG poster with high-resolution renders. |
 | C4 | Other poster ideas, not started: dual pairs mirrored round a "d" axis; a periodic table (seeds × operators); one graph's spectral starts 1–16 in a grid; a morph strip (truncation depth from cube through cuboctahedron to octahedron). | Owner picks. |

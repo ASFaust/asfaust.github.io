@@ -262,6 +262,10 @@
             <small>highlights and reflections</small>
             <input type="range" id="p-spec" min="0" max="1" step="0.05">
           </div>
+          <div class="param wide" data-show="iri">
+            <button type="button" id="varBtn" class="wide-btn">Try variations…</button>
+            <small>sixteen versions of the rainbow side by side; pick one and the next sheet varies round it</small>
+          </div>
           <details class="more wide" data-show="iri">
             <summary>More of the rainbow</summary>
             <div class="params">
@@ -505,6 +509,20 @@
     </div>
     </div>
   </main>
+
+  <dialog class="info variations" id="varDialog" aria-labelledby="varTitle">
+    <div class="info-head">
+      <h2 id="varTitle">Iridescent variations</h2>
+      <div class="var-tools">
+        <span id="varSpread"></span>
+        <button type="button" id="varAgain" title="Another sheet, as widely varied">Again</button>
+        <button type="button" id="varWider" title="Vary twice as widely">Wider</button>
+        <button type="button" id="varClose" aria-label="Close">✕</button>
+      </div>
+    </div>
+    <p class="var-note">The first picture (outlined) is the current setting. Click one to take it: the sliders follow, and the next sheet varies round it, half as widely each time.</p>
+    <div class="var-grid" id="varGrid"></div>
+  </dialog>
 
   <dialog class="info" id="infoDialog" aria-labelledby="infoTitle">
     <div class="info-head">
