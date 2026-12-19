@@ -31,14 +31,14 @@ Then: "yeah actually build all of those operator and echo posters you suggested.
 
 | ID | item | done when |
 |---|---|---|
-| C1 | **Built 2026-12-19**, owner to try. Iridescent variations sheet (*Try variations…*). | The owner finds a setting he likes with it. |
-| C2 | **Built 2026-12-19** (the Echo panel). Echo of an optimizer run: accumulated frames, blend modes, colour over time, mask. | A print-size echo from the page. |
+| C1 | **Built 2026-12-19**, owner to try. Iridescent variations sheet (*Try variations…*). | The owner finds a setting they like with it. |
+| C2 | **Built 2026-12-19** (the Echo panel; 2026-12-20: every round recorded, spacing by change interpolated, *Run the last step again*, moving and scaling, add and difference auto-exposed). Echo of an optimizer run: accumulated frames, blend modes, colour over time, mask. | A print-size echo from the page. |
 | C3 | **Built 2026-12-19** (the Echo panel). Echo of the shape turning. | As C2. |
-| C4 | Operator graph poster: arrows labelled by operator, equal shapes merged, radial / tree / rows layouts. | An SVG poster. |
-| C5 | Dual pairs poster. | An SVG poster. |
-| C6 | Periodic table poster (seeds × operators). | An SVG poster. |
-| C7 | Spectral starts poster (one graph, 16 shapes). | An SVG poster. |
-| C8 | Morph strip (truncation depth). | An SVG poster. |
+| C4 | **Built 2026-12-20** (`poster.html`). Operator graph poster: arrows labelled by operator, equal shapes merged, tree (columns) and radial layouts. | An SVG poster. |
+| C5 | **Built 2026-12-20** (`poster.html`). Dual pairs poster. | An SVG poster. |
+| C6 | **Built 2026-12-20** (`poster.html`). Periodic table poster (seeds × operators). | An SVG poster. |
+| C7 | **Built 2026-12-20** (`poster.html`). Spectral starts poster (one graph, 16 shapes). | An SVG poster. |
+| C8 | **Built 2026-12-20** (`poster.html`). Morph strip (truncation depth). | An SVG poster. |
 
 ## Rendering (R): [rendering.md](rendering.md)
 
@@ -62,7 +62,7 @@ The tools (X1 self-intersection, X2 survey harness) are built; each question sta
 | X5 | **Which graphs give affine stars**; test the zone hypothesis (self-crossing zones collapse). → [X5](exploration.md#x5-which-graphs-give-affine-stars) | Zone counts and collapse predictions checked on the known cases. |
 | X6 | **Several resting points of Regular faces**: list them by many symmetric starts and clustering. → [X6](exploration.md#x6-several-resting-points-of-regular-faces) | Counts for `dosmA5` and a few others. |
 | X7 | **Predict and classify in general**, from the accumulated surveys. → [X7](exploration.md#x7-predicting-and-classifying-in-general) | Ongoing; rules recorded as found. |
-| X8 | **LLM-guided search for nice renders** (first run by hand 2026-10-24: 12-shape gallery, findings in the doc. **Paused by the owner** the same day: he will decide later how to go on) (owner, 2026-10-23): a loop in which a vision-capable model proposes shapes, optimizer chains and render settings (look, scene, light, camera), looks at the renders, and keeps what it judges nice or artsy, building a gallery and notes on what works. → [X8](exploration.md#x8-llm-guided-search-for-nice-renders) | A first run with its gallery shown to the owner, and the harness documented. |
+| X8 | **LLM-guided search for nice renders** (first run by hand 2026-10-24: 12-shape gallery, findings in the doc. **Paused by the owner** the same day: they will decide later how to go on) (owner, 2026-10-23): a loop in which a vision-capable model proposes shapes, optimizer chains and render settings (look, scene, light, camera), looks at the renders, and keeps what it judges nice or artsy, building a gallery and notes on what works. → [X8](exploration.md#x8-llm-guided-search-for-nice-renders) | A first run with its gallery shown to the owner, and the harness documented. |
 
 ## Optimizers (O): [realization/README.md](realization/README.md#goal-b-artsy-shapes)
 

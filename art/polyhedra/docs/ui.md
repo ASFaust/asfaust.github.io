@@ -9,7 +9,7 @@ The owner, 2026-12-19: "the style UI is bloated af. the overall UX for style and
 What is wrong now (Appearance has 31 controls in one flat list, Scene 12):
 
 1. **Three overlapping words for what the object is made of.** *Style* (solid, glass, frame), *Material* (matte, glossy, iridescent) and *Form* (faces, soft, tubes), plus loose sliders that are materials in all but name: *Metal*, *Glow*, *Subsurface*, *Refraction*, *Specular*, *Roughness*. Several combinations do nothing (glass ignores the material; tubes ignore the style; roughness shows only for iridescent or forms).
-2. **The Look menu is a mode.** It hides the controls it does not use, so a control the owner wants is gone until he switches to Custom, and the look stays selected after he has changed everything it set.
+2. **The Look menu is a mode.** It hides the controls it does not use, so a control the owner wants is gone until they switch to Custom, and the look stays selected after they have changed everything it set.
 3. **Looks leak into each other.** Each look sets only some keys, so going paper → godrays → tubes keeps the dark background and the dark ink of the first two (seen in `tests/shots.txt`: the tubes and soft links carry `bg=dark`, `ink=dark`, `hid=0.3`).
 4. **Picture-wide things sit in Appearance:** *Grain* is about the paper, not the object.
 5. **Depth of field** has a focus slider in units that do not match the shape (R24) and does not show in the fast view.

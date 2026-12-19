@@ -61,7 +61,8 @@ function grid(n, area, cols = 0) {
 
 export function arrange(p, built, pg) {
   // built.names: fingerprint → { text, name } of the named shapes (names.js)
-  const area = body(pg, p), nameOf = id => built.names.get(id)?.name;
+  let area = body(pg, p);
+  const nameOf = id => built.names.get(id)?.name;
   const out = { nodes: [], links: [], marks: [] };
   // the label: the first notation; below, the others (with the named shape's own, as kT for dtT)
   // and the name
@@ -198,7 +199,10 @@ export function arrange(p, built, pg) {
     // a header row of operators and a header column of seeds
     const cols = p.ops.length, rows = p.seeds.length;
     const head = Math.min(area.x1 - area.x0, area.y1 - area.y0) * 0.07;
-    const cw = (area.x1 - area.x0 - head) / cols, ch = (area.y1 - area.y0 - head) / rows, size = Math.min(cw, ch * 0.78) * 0.9;
+    const cw = (area.x1 - area.x0 - head) / cols, ch = Math.min((area.y1 - area.y0 - head) / rows, cw * 1.3), size = Math.min(cw, ch * 0.78) * 0.9;
+    // a short table sits in the middle of the page, not at the top
+    const spare = area.y1 - area.y0 - head - ch * rows;
+    area = { ...area, y0: area.y0 + spare / 2 };
     p.ops.forEach((o, j) => out.marks.push({ x: area.x0 + head + cw * (j + 0.5), y: area.y0 + head * 0.55, text: o || '·', sub: o ? opName(o) : 'seed', big: true }));
     p.seeds.forEach((s, i) => {
       const name = PLATONIC.find(([k]) => k === s)?.[1] || s;

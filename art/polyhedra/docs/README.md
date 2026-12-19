@@ -64,13 +64,17 @@ There is no build step. The page uses plain ES modules, loaded directly by the b
 
 ```
 index.html, style.css     the page; layout copied from art/mandelbrot (viewer left, panels right, Info dialog)
+poster.html, poster.css   the poster page (posters.md, C4–C8): settings left, the poster's SVG right
 js/main.js                makes the viewer, wires the panels, opens the state in the link (load)
 
 js/ui/                    the panels; one state object shared by all (state.js)
   state.js                DEFAULTS, sanitize, consistent, KEYS, the URL hash (hashText, readHash, writeHash); st and viewer
   shape.js                Shape panel: favourites' pickers, notation, operator buttons, seed, named shapes, Random
   realize.js              Realization panel: the worker jobs (run, optimize), steps list, the Mix, stats line, Share (pruning worker)
-  look.js                 Appearance and Scene panels: controls bound to keys, what shows (SHOW), the state → viewer options
+  look.js                 Appearance and Scene panels: controls bound to keys, what shows (SHOW)
+  options.js              the state → viewer options and palette (shared with the poster page)
+  variations.js           the iridescent variations sheet (C1)
+  echo.js                 the Echo panel: the recording of the last step, moving, scaling, turning; render() (C2, C3)
   presets.js              "Start from…": the presets (former looks), each sets every key of BASE
   export.js               Export panel and the toolbar's Save PNG and RT: render & save, Blender scene, OBJ, STL
   examples.js             the examples menu: the catalogue's links with the owner's short names
@@ -82,6 +86,7 @@ js/graph/                 combinatorics: the polyhedron as faces
   operators.js            Conway operators on half-edges; OPS table (names, composites, growth formulas)
   notation.js             parse "tk4dD" → { ops, seed }, describe(), size estimate()
   symmetry.js             automorphisms(), fitMatrices(), symmetrize(), pointGroup(), views() (symmetric orientations)
+  names.js                the named polyhedra (notation → name), for the Shape panel and the posters' labels
 
 js/realize/               geometry: where the vertices go
   chain.js                the chain of steps in the URL: parseSteps, stepsText, the worker message; NUM, ONE (shared with the tests)
@@ -108,6 +113,15 @@ js/render/                pictures
   palettes.js             palette presets, hex ↔ linear helpers
   colour.js               OKLCh → linear sRGB, golden-angle generated palette
   export.js               OBJ, binary STL, download helper
+  echo.js                 the echo: frames accumulated on the GPU (BLENDS, MASKS), auto exposure, read back in strips
+  stage.js, pointer.js, paint.js   the viewer's ground and lights, its drag and pinch, the faces' painted edges
+
+js/poster/                the posters (posters.md)
+  main.js                 poster.html: settings in the hash, building, drawing each shape with one off-screen viewer, Save SVG/PNG
+  worker.js               builds and realizes the cells; fingerprints; morph cells; the named shapes' fingerprints
+  layout.js               plan() the shapes of each kind, arrange() them (tree, radial, pairs, table, grid), svg()
+  fingerprint.js          canonical code of the face map (mirror images equal): which strings give the same shape
+  morph.js                a shape cut by its dual's planes, t from 0 (X) through tX, aX, tdX to 1 (dX)
 
 vendor/                   three.module.min.js (r170), RoomEnvironment.js, addons/postprocessing/Pass.js (for the path tracer), three-gpu-pathtracer.js 0.0.23, three-mesh-bvh.js 0.8.3
 ```
@@ -149,6 +163,8 @@ Match the surrounding code: comments explain *why*, in full sentences; British s
   - `node tests/optimizers.mjs`: whitening, `shapeDistance`, Stellate, mix = regularity blend, equal edges, shake and the symmetry, pruning a chain.
   - `node tests/spectral.mjs [-v] [strings…]`: the eigensolver, the spectral starts, star faces reaching the uniform star polyhedra; with strings, lists their starts.
   - `node tests/planes.mjs [--start raw|canonical] [strings…]`: the readability loss on its own ([realization/readable.md](realization/readable.md)).
+  - `node tests/echo.mjs <dir> <list> [size]`: renders echoes for a list of links (`tests/echoes.txt`); `replay` reruns the last step live.
+  - `node tests/poster.mjs <dir> <list>`: makes posters (poster.html) for a list of hashes, SVG and PNG each.
   - `node tests/screenshot.mjs <url> <out.png> [waitMs] [js…]`: headless Chrome over CDP. Prints console errors and the values of the given JS expressions; `sleep:ms` waits. Use it to look at renders. Do not path-trace on the GPU headless on the owner's desktop without asking: the GPU drives their desktop, which freezes (a separate machine is fine).
 - The browser tests need Chrome or Chromium: `CHROME` names it (default `google-chrome`), and `CHROME_FLAGS` replaces the default flags, which use SwiftShader (software WebGL, slow on big shapes). On a machine with a GPU and no display: `CHROME_FLAGS="--no-sandbox --use-gl=angle --use-angle=gl-egl --ignore-gpu-blocklist"`. `U` overrides the page's address. `tests/chrome.mjs` holds the shared launcher (each run gets its own debugging port).
   - `node tests/shots.mjs <dir> [list]`: renders every `name  #link` line of `tests/shots.txt` (every preset, and some other settings) to `<dir>/name.png`, once the page has settled. Before and after a change to the renderers: `python3 tests/compare.py <before> <after>` lists, per picture, the largest and mean difference and how many pixels moved. The glowing and soft renders vary a little between runs.

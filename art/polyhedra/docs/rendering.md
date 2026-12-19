@@ -20,9 +20,9 @@ Proposed from the reference renders (session, 2026-10-23; the owner to confirm o
 7. **Soft and organic.** Candy-like, smooth, translucent. `Figure_6.png` (red, depth of field), `Screenshot from 2026-10-21 16-20-56.png` (pale blue, smooth).
 8. **Glass.** `Figure_7.png`.
 9. **Iridescent.** Monochrome in the sense of having no colour controls; the colour comes from thin-film interference and changes like a rainbow *within* a single face (owner). See R8.
-10. **Godrays** (owner, 2026-10-24, from a render of his not in the reference set): detached faces (R7), dark, with a point light at the centre of the shape and fog, so light shafts shoot out between the cracks.
+10. **Godrays** (owner, 2026-10-24, from a render of theirs not in the reference set): detached faces (R7), dark, with a point light at the centre of the shape and fog, so light shafts shoot out between the cracks.
 
-**The owner's verdict on the candidate renders (2026-10-24):** "love them all", so all ten stay. Refinements: white sculpture and white tiles get some subsurface scattering, to soften them; the glowing lines on dark had one more element in his original render, a soft organic shape (as in look 7) inset inside the lines with a metallic material, so the glow is reflected on it; glass gets a refraction index control (done 2026-10-24: *Refraction*, URL `ior`, 1–2.5, shown for the glass style, in RT and Blender; the fast view's fake glass ignores it).
+**The owner's verdict on the candidate renders (2026-10-24):** "love them all", so all ten stay. Refinements: white sculpture and white tiles get some subsurface scattering, to soften them; the glowing lines on dark had one more element in their original render, a soft organic shape (as in look 7) inset inside the lines with a metallic material, so the glow is reflected on it; glass gets a refraction index control (done 2026-10-24: *Refraction*, URL `ior`, 1–2.5, shown for the glass style, in RT and Blender; the fast view's fake glass ignores it).
 
 ### The workflow (proposed by a session, confirmed by the owner, 2026-10-23)
 
@@ -170,7 +170,7 @@ The three agree (fast view, RT and Cycles on `jtJ37` with holo and specular).
 
 *Rings* (distance from each face's centre, URL `irg`) were a fourth term for a day; the owner removed them on 2026-10-24, and old links with `irg` ignore it.
 
-*History.* First, three's `iridescence` (thin-film interference on the specular) over a near-black base, the thickness per fan corner: the owner liked the idea, but it was very dark away from highlights, especially in RT, he does not like specular much, wanted control of the band frequency, and the fan's triangles showed. Second, a per-pixel thin-film colour lit diffusely: smooth, but it changed too little with the angle and read as a solid colour. Then an exploration of seven approaches side by side (angle to wheel, pearl, soap bubble of one thickness, holographic foil, angle plus bands, bands alone, three's physical film on a glossy base); the owner liked angle, holo and bands equally and asked for all three as sliders, plus rings centred on each face.
+*History.* First, three's `iridescence` (thin-film interference on the specular) over a near-black base, the thickness per fan corner: the owner liked the idea, but it was very dark away from highlights, especially in RT, they do not like specular much, wanted control of the band frequency, and the fan's triangles showed. Second, a per-pixel thin-film colour lit diffusely: smooth, but it changed too little with the angle and read as a solid colour. Then an exploration of seven approaches side by side (angle to wheel, pearl, soap bubble of one thickness, holographic foil, angle plus bands, bands alone, three's physical film on a glossy base); the owner liked angle, holo and bands equally and asked for all three as sliders, plus rings centred on each face.
 
 ### R9. Ray tracer spike
 **Done (2026-10-23).** The spike, rerunnable, is in `/home/andi/code/github-website/spikes/r9-pathtracer/` (outside the website repo; its README says how), with sample renders in `renders/`.

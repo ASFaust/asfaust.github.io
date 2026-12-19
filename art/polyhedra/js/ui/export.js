@@ -11,6 +11,9 @@ const $ = id => document.getElementById(id);
 const fileName = ext => `polyhedron-${st.text}.${ext}`;
 
 export function bindExport() {
+  // the poster page takes the look from this page's link (posters.md)
+  const posterLink = document.getElementById('posterLink');
+  posterLink.addEventListener('click', () => { posterLink.href = 'poster.html#lk=' + encodeURIComponent(location.href); });
   $('saveBtn').addEventListener('click', () => {
     $('canvas').toBlob(b => b && download(b, fileName('png')), 'image/png');
   });

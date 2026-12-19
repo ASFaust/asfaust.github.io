@@ -19,19 +19,19 @@ A2 at 300 dpi is 4961 × 7016 px (A3 3508 × 4961, A1 7016 × 9933). Posters are
 | C1 | Iridescent variations (a tool, not a poster) | Sixteen versions of the film side by side; pick one, the next sheet varies round it. | Built 2026-12-19. |
 | C2 | **Echo of a run** | One optimizer run as a long exposure: the frames of the run accumulated into one picture. | Built 2026-12-19: the Echo panel. |
 | C3 | **Echo of a turn** | The same, the shape turning instead (round the vertical, or round a symmetry axis so the pattern repeats). | Built 2026-12-19: the Echo panel. |
-| C4 | **Operator graph** | A seed, the shapes one and two operators away, arrows labelled with the operator; equal shapes merged (td = dk, da = j, ad = a, aa = e …). Layouts: radial round the seed, a tree from the top, rows by number of faces. | Planned. |
-| C5 | **Dual pairs** | Each shape beside its dual, mirrored round a vertical "d" axis. | Planned. |
-| C6 | **Periodic table** | Rows the seeds (T, C, D, I…), columns operators; each cell the operator applied to the seed. | Planned. |
-| C7 | **Same graph, other shapes** | One graph's spectral starts 1–16 in a 4 × 4 grid: identical combinatorics, different geometry. | Planned. |
-| C8 | **Morph strip** | Truncation depth from cube through truncated cube and cuboctahedron to truncated octahedron and octahedron, as one row. | Planned. |
+| C4 | **Operator graph** | A seed, the shapes one and two operators away, arrows labelled with the operator; equal shapes merged (td = dk, da = j, ad = a, aa = e …). Layouts: radial round the seed, a tree from the top, rows by number of faces. | Built 2026-12-20: `poster.html`, tree (a column under each shape of the first row) and radial; rows by faces was tried and dropped (the arrows tangle). |
+| C5 | **Dual pairs** | Each shape beside its dual, mirrored round a vertical "d" axis. | Built 2026-12-20: pairs joined by a dashed *d*; a self-dual shape once. |
+| C6 | **Periodic table** | Rows the seeds (T, C, D, I…), columns operators; each cell the operator applied to the seed. | Built 2026-12-20. |
+| C7 | **Same graph, other shapes** | One graph's spectral starts 1–16 in a 4 × 4 grid: identical combinatorics, different geometry. | Built 2026-12-20 (any count, any matrix, steps after each start). |
+| C8 | **Morph strip** | Truncation depth from cube through truncated cube and cuboctahedron to truncated octahedron and octahedron, as one row. | Built 2026-12-20: the shape cut by its dual's planes (`js/poster/morph.js`); 9 frames land exactly on X, tX, aX, tdX, dX. |
 
 ### Echo (C2, C3): design
 
 Frames are rendered by the viewer as usual (fast view, with lines, depth of field), on a transparent background, and accumulated on the GPU in a floating-point target; the stage colour, the grain and the masks are applied once at the end. Values are display (sRGB) values, as the page shows them.
 
-- **Source.** *Run*: the page keeps the positions of the last optimizer step (every update the worker sends, from the step's start). *Turn*: the shape as it is, turned through an angle round the camera's vertical (in a symmetric view: the camera goes round).
-- **Frames**: how many (2–400), spaced evenly in time, or evenly by how much the shape changed (optimizers move fast at first, so even in time bunches the end).
-- **Blend.** *Over*: each frame laid over the ones before at an opacity (onion skin). *Add*: light adds up, for dark backgrounds (light painting). *Lighten*, *Darken*: the brightest or darkest seen at each pixel. *Average*. *Difference*: how much changed between consecutive frames, so the motion's edges.
+- **Source.** *Run*: the page keeps the positions of the last optimizer step, from the step's start: while the Echo panel is open every round of it (the worker's fine mode, `{type: 'fine'}`), else every update it draws; past 4000 frames every other one is dropped. *Run the last step again* goes back to the shape before the chain's last step and runs it live (for a loaded link). *Turn*: the shape turned through an angle round the camera's vertical (in a symmetric view: the camera goes round). *Moving*: the shape moved across the picture (distance in radii, direction in the picture), the camera backed off to fit. *Scaling*: from its size to a factor (0.02–5), the same factor each frame (even in the logarithm).
+- **Frames**: how many (2–400), spaced evenly in time, or evenly by how much the shape changed (optimizers move fast at first, so even in time bunches the end). By change, a frame between two recorded rounds is interpolated, so a run that jumps in its first rounds still gets evenly spread frames (the owner's request, 2026-12-19: "remap time to normalize movement").
+- **Blend.** *Over*: each frame laid over the ones before at an opacity (onion skin). *Add*: light adds up, for dark backgrounds (light painting). *Lighten*, *Darken*: the brightest or darkest seen at each pixel. *Average*. *Difference*: how much changed between consecutive frames, so the motion's edges. Add and difference expose themselves: the brightest 0.5 % of the trail is full strength, times *Brightness* (1 by default), whatever the number of frames.
 - **Colour over time**: off, or a hue ramp from the first frame to the last (start hue and how far round), mixed in at a strength.
 - **Mask**: none, inside the last frame's shape, or outside it. **Last on top**: the final shape drawn solid over the trail.
 - Out: a PNG at the export size.
@@ -47,4 +47,10 @@ Frames are rendered by the viewer as usual (fast view, with lines, depth of fiel
 
 ## How to make a print
 
-To be written as the tools are built.
+**An echo (C2, C3).** On the main page: the shape and look (a dark background and *Add* for light painting; lines only show the motion best), then open *Echo*. For a run: click an init (Random), then the optimizer, with the panel open, or load a link and click *Run the last step again*. Preview at 720², then *Save* at the export size (4096² for A2 at about 170 dpi; the GPU takes it). `tests/echo.mjs` renders a list of links (`tests/echoes.txt` is a gallery of 26).
+
+**A poster (C4–C8).** `poster.html` (the link *Posters* is not on the main page yet): pick the kind, its shapes, paste a main-page link for the look (its body, material, colours, lines and view; ground and grain are left out, the paper is the ground), the paper colour, the size and the title (`{seed}`, `{dual}`, `{shape}`, `{ops}` are filled in). *Make the poster*, then *Save SVG* (pictures embedded, sized in millimetres) or *Save PNG* (300 dpi: 4961 × 7016 for A2). The picture size sets each shape's pixels: 768 is enough for a shape 6 cm wide at 300 dpi; 1536 for a big one. *Path-traced* uses the RT renderer for every shape (seconds each).
+
+**Fonts.** The SVG names Source Serif and Source Sans, then Georgia and Helvetica. A PNG drawn from it in the browser gets only the fonts installed on the computer; for exact fonts open the SVG in Inkscape or Illustrator (with the fonts installed) and export there, or convert the text to paths.
+
+**Printing.** Ask the print shop for the PNG at its size, no scaling, matte paper for the paper and white backgrounds; dark backgrounds print lighter than on screen, so a dark poster may want *Brightness* or the stage a touch darker. `tests/poster.mjs` makes a list of posters headless (SVG and PNG each).
