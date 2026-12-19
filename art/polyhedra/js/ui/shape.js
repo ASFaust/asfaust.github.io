@@ -8,6 +8,8 @@ import { NUM } from '../realize/chain.js';
 import { st } from './state.js';
 import { run, hooks } from './realize.js';
 
+import { NAMED } from '../graph/names.js';
+
 const $ = id => document.getElementById(id);
 
 
@@ -18,19 +20,6 @@ const SEEDS = [
 ];
 export const FAMILY = 'PAYU';
 
-const NAMED = [
-  ['Archimedean', [['tT', 'truncated tetrahedron'], ['aC', 'cuboctahedron'], ['tC', 'truncated cube'], ['tO', 'truncated octahedron'],
-    ['eC', 'rhombicuboctahedron'], ['bC', 'truncated cuboctahedron'], ['sC', 'snub cube'], ['aD', 'icosidodecahedron'],
-    ['tD', 'truncated dodecahedron'], ['tI', 'truncated icosahedron'], ['eD', 'rhombicosidodecahedron'],
-    ['bD', 'truncated icosidodecahedron'], ['sD', 'snub dodecahedron']]],
-  ['Catalan', [['kT', 'triakis tetrahedron'], ['jC', 'rhombic dodecahedron'], ['kO', 'triakis octahedron'], ['kC', 'tetrakis hexahedron'],
-    ['oC', 'deltoidal icositetrahedron'], ['mC', 'disdyakis dodecahedron'], ['gC', 'pentagonal icositetrahedron'],
-    ['jD', 'rhombic triacontahedron'], ['kD', 'pentakis dodecahedron'], ['kI', 'triakis icosahedron'],
-    ['oD', 'deltoidal hexecontahedron'], ['mD', 'disdyakis triacontahedron'], ['gD', 'pentagonal hexecontahedron']]],
-  ['More', [['dP5', 'pentagonal bipyramid'], ['dA5', 'pentagonal trapezohedron'], ['cD', 'Goldberg polyhedron GP(2,0)'],
-    ['tkD', 'Goldberg polyhedron GP(3,0)'], ['dcD', 'geodesic sphere (2,0)'], ['pD', 'propello-dodecahedron'],
-    ['cC', 'chamfered cube'], ['gpD', 'gyro-propello-dodecahedron']]],
-];
 
 export function buildPickers() {
   const sel = $('p-seed');

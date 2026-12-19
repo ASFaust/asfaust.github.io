@@ -1,0 +1,31 @@
+// name | #link | replay : a gallery of echoes (docs/posters.md); render with tests/echo.mjs
+// runs from a random start: the last step is run again live and recorded every round
+run_meansphere_light | #n=tkD&m=random:83121,mix:mean=1+sphere=0.5/w&b=lines&e=0.08&ink=light&bg=dark&xn=200&xb=add&xt=1&xh=200&xr=200&xl=0 | replay
+run_meansphere_faces | #n=tkD&m=random:83121,mix:mean=1+sphere=0.5/w&c=sides&e=0.15&xn=80&xo=0.06&xl=0 | replay
+run_meansphere_diff  | #n=tkD&m=random:83121,mix:mean=1+sphere=0.5/w&b=lines&e=0.1&xn=120&xb=difference&xl=0 | replay
+run_meansphere_mask  | #n=tkD&m=random:83121,mix:mean=1+sphere=0.5/w&c=sides&e=0.15&xn=60&xo=0.15&xm=inside&xt=1&xa=0.5&xl=0 | replay
+run_meansphere_seed2 | #n=tkD&m=random:4242,mix:mean=1+sphere=1/w&b=lines&e=0.08&ink=light&bg=dark&xn=200&xb=add&xt=1&xh=330&xr=-160&xl=0 | replay
+run_mean_tI          | #n=tI&m=random:83121,mean/w&b=lines&e=0.1&ink=light&bg=dark&xn=150&xb=lighten&xt=1&xh=40&xr=280&xl=0 | replay
+run_regular_lines    | #n=jtJ37&m=random:83121,regular&b=lines&e=0.08&ink=light&bg=dark&xn=150&xb=add&xt=1&xl=0 | replay
+run_regular_faces    | #n=jtJ37&m=random:83121,regular&c=origin&e=0.2&xn=40&xo=0.08 | replay
+run_regular_iri      | #n=jtJ37&m=random:83121,regular&mat=iridescent&e=0.1&xn=40&xo=0.1 | replay
+run_affine_gD        | #n=gD&m=random:83121,affine/w&b=lines&e=0.1&ink=light&bg=dark&xn=150&xb=add&xt=1&xh=100&xr=180&xl=0 | replay
+run_star_cC          | #n=cC&m=random:83121,star&b=lines&e=0.1&ink=light&bg=dark&xn=150&xb=add&xt=1&xh=0&xr=120&xl=0 | replay
+run_canonical_tkD    | #n=tkD&m=random:83121,canonical&b=lines&e=0.08&ink=light&bg=dark&xn=150&xb=add&xt=1&xh=260&xr=120&xl=0 | replay
+run_readable_jtJ37   | #n=jtJ37&m=random:83121,readable&b=lines&e=0.1&xn=100&xb=darken&xt=1&xa=0.7&xl=0 | replay
+run_edges_kD         | #n=kD&m=random:83121,edges&b=lines&e=0.1&ink=light&bg=dark&xn=150&xb=add&xt=1&xl=0 | replay
+run_stellate_D       | #n=tkD&m=stellate&c=sides&e=0.15&xn=40&xo=0.1&xl=1 | replay
+// turning
+turn_D_add     | #n=D&b=lines&e=0.15&ink=light&bg=dark&xs=turn&xang=36&xn=24&xb=add&xt=1&xl=0&or=f0 |
+turn_tC_over   | #n=tC&c=sides&e=0.25&xs=turn&xang=90&xn=12&xo=0.3 |
+turn_gD_diff   | #n=gD&b=lines&e=0.12&xs=turn&xang=60&xn=40&xb=difference&xl=0 |
+turn_kD_lighten | #n=kD&mat=glossy&c=orbit&e=0.1&bg=dark&xs=turn&xang=180&xn=30&xb=lighten&xl=0 |
+// moving
+move_tI_over   | #n=tI&c=orbit&xs=move&xd=3&xdir=20&xn=12&xo=0.6&xt=1&xa=0.6 |
+move_D_add     | #n=D&b=lines&e=0.12&ink=light&bg=dark&xs=move&xd=4&xdir=30&xn=40&xb=add&xt=1&xl=0 |
+move_iri       | #n=jtJ37&mat=iridescent&e=0.1&xs=move&xd=3&xdir=340&xn=8&xo=0.85 |
+// scaling
+scale_kD_tunnel | #n=kD&b=lines&e=0.1&ink=light&bg=dark&xs=scale&xsc=0.05&xn=40&xb=add&xt=1&xl=0 |
+scale_tC_over  | #n=tC&c=sides&e=0.2&xs=scale&xsc=0.1&xn=20&xo=0.5&xt=1&xa=0.5 |
+scale_gD_grow  | #n=gD&b=lines&e=0.1&ink=light&bg=dark&xs=scale&xsc=3&xn=30&xb=add&xt=1&xh=280&xr=-200&xl=0 |
+scale_D_diff   | #n=D&b=lines&e=0.15&xs=scale&xsc=0.2&xn=30&xb=difference&xl=0 |

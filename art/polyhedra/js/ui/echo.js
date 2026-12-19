@@ -156,8 +156,8 @@ export async function render(size) {
 const SLIDERS = [
   ['p-echoframes', 'echoFrames', v => String(v)],
   ['p-echoopacity', 'echoOpacity', v => v.toFixed(2)],
-  // the gain on a log scale: from 0.005 to 2
-  ['p-echogain', 'echoGain', v => v.toPrecision(2), p => +(0.005 * 400 ** p).toPrecision(3), v => Math.log(v / 0.005) / Math.log(400)],
+  // the brightness on a log scale, 1 in the middle: from 0.05 to 20 times the automatic exposure
+  ['p-echogain', 'echoGain', v => '× ' + v.toPrecision(2), p => +(0.05 * 400 ** p).toPrecision(3), v => Math.log(v / 0.05) / Math.log(400)],
   ['p-echohue', 'echoHue', v => v + '°'],
   ['p-echorange', 'echoRange', v => v + '°'],
   ['p-echostrength', 'echoStrength', v => v.toFixed(2)],

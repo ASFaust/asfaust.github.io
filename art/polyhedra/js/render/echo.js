@@ -32,11 +32,11 @@ void main() {
   vec3 fo = f.rgb + uBg * (1.0 - f.a), po = p.rgb + uBg * (1.0 - p.a);   // over the background
   vec4 r = acc;
   if (uBlend == 0) r = f * uOpacity + acc * (1.0 - f.a * uOpacity);
-  else if (uBlend == 1) r = vec4(acc.rgb + f.rgb * uGain, max(acc.a, f.a));
+  else if (uBlend == 1) r = vec4(acc.rgb + f.rgb, max(acc.a, f.a));
   else if (uBlend == 2) r = vec4(uFirst ? fo : max(acc.rgb, fo), 1.0);
   else if (uBlend == 3) r = vec4(uFirst ? fo : min(acc.rgb, fo), 1.0);
   else if (uBlend == 4) r = vec4(acc.rgb + fo / uN, 1.0);
-  else if (uBlend == 5) r = vec4(acc.rgb + (uFirst ? vec3(0.0) : abs(fo - po) * uGain), max(acc.a, f.a));
+  else if (uBlend == 5) r = vec4(acc.rgb + (uFirst ? vec3(0.0) : abs(fo - po)), max(acc.a, f.a));
   gl_FragColor = r;
 }`;
 
@@ -47,15 +47,16 @@ uniform sampler2D tAcc, tLast;
 uniform int uBlend, uMask;
 uniform bool uLastOnTop;
 uniform vec3 uBg;
+uniform float uExposure;
 varying vec2 vUv;
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 void main() {
   vec4 acc = texture2D(tAcc, vUv), last = texture2D(tLast, vUv);
   vec3 c;
   if (uBlend == 0) c = acc.rgb + uBg * (1.0 - acc.a);
-  else if (uBlend == 1) c = uBg + acc.rgb;
+  else if (uBlend == 1) c = uBg + acc.rgb * uExposure;
   // light grounds: the changes darken it (as ink), dark ones: they light it
-  else if (uBlend == 5) c = lum(uBg) > 0.5 ? uBg - acc.rgb : uBg + acc.rgb;
+  else if (uBlend == 5) c = lum(uBg) > 0.5 ? uBg - acc.rgb * uExposure : uBg + acc.rgb * uExposure;
   else c = acc.rgb;
   if (uMask == 1) c = mix(uBg, c, last.a);
   if (uMask == 2) c = mix(uBg, c, 1.0 - last.a);
@@ -77,6 +78,28 @@ async function readBack(r, target, size) {
     ctx.putImageData(img, 0, size - y - h);
   }
   return await new Promise(res => canvas.toBlob(res, 'image/png'));
+}
+
+// the 99.5th percentile of the accumulation's strongest channel, over the pixels with anything,
+// read from a small copy
+const COPY = `uniform sampler2D tAcc; varying vec2 vUv; void main() { gl_FragColor = texture2D(tAcc, vUv); }`;
+function brightest(r, acc, camera) {
+  const n = 256, small = new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, depthBuffer: false });
+  const copy = pass(COPY, { tAcc: { value: acc.texture } });
+  try {
+    r.setRenderTarget(small);
+    r.render(copy.scene, camera);
+    const px = new Uint16Array(n * n * 4);
+    r.readRenderTargetPixels(small, 0, 0, n, n, px);
+    const v = [];
+    for (let i = 0; i < px.length; i += 4) {
+      const m = Math.max(THREE.DataUtils.fromHalfFloat(px[i]), THREE.DataUtils.fromHalfFloat(px[i + 1]), THREE.DataUtils.fromHalfFloat(px[i + 2]));
+      if (m > 1e-4) v.push(m);
+    }
+    if (!v.length) return 1;
+    v.sort((a, b) => a - b);
+    return v[Math.min(v.length - 1, Math.floor(v.length * 0.995))];
+  } finally { small.dispose(); copy.material.dispose(); }
 }
 
 function pass(fragment, uniforms) {
@@ -107,7 +130,7 @@ export async function echo(v, { size, count, frame, blend = 'over', opacity = 0.
   });
   const finish = pass(FINISH, {
     tAcc: { value: null }, tLast: { value: null }, uBlend: { value: BLENDS.indexOf(blend) }, uMask: { value: MASKS.indexOf(mask) },
-    uLastOnTop: { value: lastOnTop }, uBg: { value: new THREE.Vector3(bg.r, bg.g, bg.b) },
+    uLastOnTop: { value: lastOnTop }, uBg: { value: new THREE.Vector3(bg.r, bg.g, bg.b) }, uExposure: { value: 1 },
   });
   // the frames: no ground, no background, no grain (it would add up)
   const saved = { stage: v.stage.visible, background: v.scene.background, grain: o.grain, clear: r.getClearColor(new THREE.Color()), alpha: r.getClearAlpha() };
@@ -144,6 +167,9 @@ export async function echo(v, { size, count, frame, blend = 'over', opacity = 0.
     }
     finish.uniforms.tAcc.value = acc.texture;
     finish.uniforms.tLast.value = cur;
+    // Add and difference expose themselves: the brightest of what built up (the 99.5th percentile)
+    // is full strength, times gain, whatever the number of frames
+    if (blend === 'add' || blend === 'difference') finish.uniforms.uExposure.value = gain / Math.max(1e-4, brightest(r, acc, camera));
     // The picture is made off screen and read back in strips: the canvas itself proved unreliable
     // to read here (toBlob sometimes got an empty buffer, tested 2026-12-19, Chromium 131).
     const out = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false });

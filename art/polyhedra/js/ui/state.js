@@ -31,7 +31,7 @@ export const DEFAULTS = {
   orient: 'free', elev: 0, azim: 0, fov: 30, blur: 0, focus: 0.5, spin: false,
   // Echo (posters C2, C3): source, frames, spacing, blend, opacity, gain, colour over time (on,
   // start hue, range in degrees, strength), mask, last on top, turn angle
-  echoSource: 'run', echoFrames: 40, echoSpacing: 'change', echoBlend: 'over', echoOpacity: 0.15, echoGain: 0.1,
+  echoSource: 'run', echoFrames: 40, echoSpacing: 'change', echoBlend: 'over', echoOpacity: 0.15, echoGain: 1,
   echoTint: false, echoHue: 20, echoRange: 300, echoStrength: 0.8, echoMask: 'none', echoLast: true, echoAngle: 30,
   echoDist: 2, echoDir: 0, echoScale: 0.2,
 };
@@ -114,7 +114,7 @@ export function sanitize(s) {
     echoSpacing: ONE(s.echoSpacing, ['time', 'change'], DEFAULTS.echoSpacing),
     echoBlend: ONE(s.echoBlend, BLENDS, DEFAULTS.echoBlend),
     echoOpacity: NUM(s.echoOpacity, 0.01, 1, DEFAULTS.echoOpacity),
-    echoGain: NUM(s.echoGain, 0.005, 2, DEFAULTS.echoGain),
+    echoGain: NUM(s.echoGain, 0.05, 20, DEFAULTS.echoGain),
     echoTint: typeof s.echoTint === 'boolean' ? s.echoTint : DEFAULTS.echoTint,
     echoHue: Math.round(NUM(s.echoHue, 0, 359, DEFAULTS.echoHue)),
     echoRange: Math.round(NUM(s.echoRange, -720, 720, DEFAULTS.echoRange)),
