@@ -1,9 +1,9 @@
 // The automorphism search finds the right groups, and the shapes are named correctly.
 // node tests/symmetry.mjs
 
-import { build } from '../js/pipeline.js';
-import { topology } from '../js/mesh.js';
-import { automorphisms, fitMatrices, pointGroup, symmetrize } from '../js/symmetry.js';
+import { build } from '../js/realize/pipeline.js';
+import { topology } from '../js/graph/mesh.js';
+import { automorphisms, fitMatrices, pointGroup, symmetrize } from '../js/graph/symmetry.js';
 import { expect, finish } from './lib.mjs';
 
 const KNOWN = {

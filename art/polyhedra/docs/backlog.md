@@ -4,7 +4,41 @@ The only task list. Every item has an ID, says why it exists, where to start, an
 
 When you finish an item: move it to *Done* with the date and one line; put the findings, including negative results, in the linked doc; fix anything stale you noticed. When the owner raises something new, add it here with an ID in the right track, and the details in a topic doc.
 
-**Tracks, in the owner's order of priority (2026-10-23):** Rendering (R) is the next big task. Examples (U1) is done. Exploration (X) is a separate research project. Optimizers (O) are mostly paused. Goal A (A) and low priority (L) are leftovers.
+**The owner's list of 2026-12-19 comes first** (the section below). **Tracks, in the owner's order of priority (2026-10-23):** Rendering (R) is the next big task. Examples (U1) is done. Exploration (X) is a separate research project. Optimizers (O) are mostly paused. Goal A (A) and low priority (L) are leftovers.
+
+## Owner's list of 2026-12-19 (U, P, R): done, for the owner to judge
+
+Given by the owner on 2026-12-19, to work on overnight; one session works through it on the branch `polyhedra-ui-rework`. The owner's words are quoted. Every item moves to *Done* with a line when finished.
+
+| ID | item | done when |
+|---|---|---|
+| ~~R23~~ | **Done 2026-12-19.** **Grain without stripes.** "the noise is correlated when you select a grainy background. that's bad", "slightly tilted vertical stripes". → [R10](rendering.md#r10-paper-finish) | `tests/grain.mjs` passes and the old grain fails it. |
+| ~~U2~~ | **Done 2026-12-19.** **No hidden controls per look.** "when you select a style preset, some sliders etc are hidden, that's a stupid feature that i want removed". | Choosing a look hides nothing. |
+| ~~U3~~ | **Done 2026-12-19.** **Redesign Appearance and Scene.** "the style UI is bloated af. the overall UX for style and scene needs a rework … you can redesign and streamline the whole UI. but honestly, the graph and realization parts of the right panel are all right already. i think overall the concept of "material" makes more sense, which then decides which sliders are visible. idk, maybe also or instead other abstractions, id like a subagent reviewed design from you for this page". Owner to judge. → [ui.md](ui.md) | Design doc with the review; built; renders of every former look still reachable. |
+| ~~R24~~ | **Done 2026-12-19.** **Focus range follows the shape.** "depth of field focal point slider should always go from nearest point to farthest point of the polyhedron. that needs to be computed live based on fov and perspective and the 3d shape and whatnot". | Focus 0 is sharp at the shape's nearest point, 1 at its farthest, for any view, zoom, field of view and orientation. |
+| ~~R25~~ | **Done 2026-12-19.** **Drawn edges blurred with depth of field.** "drawn edges arent blurred with FOV right now, they stay sharp" (meaning depth of field). → [R4](rendering.md#r4-depth-of-field) | Lines blur like the faces behind them in RT, the fast view and Blender. |
+| ~~R26~~ | **Done 2026-12-19.** **Blender scene export, tested.** "an "export blender scene" button. you can install blender to test it. i want to render some really high res versions of these and the browser RT is kinda slow for that". Owner to try a big render. | The button is in plain sight; the script renders every look in Blender 4.2 headless, matching the page. |
+| ~~P1~~ | **Done 2026-12-19.** **File structure.** "this project is getting pretty big. for your and my sanity it might be better to split it into a sensible file structure for more manageable development." | `main.js` only wires the panels; no module over ~500 lines without a reason. |
+| ~~P2~~ | **Done 2026-12-19.** **Documentation structure.** "set up a documentation structure if none is yet set up … regarding documentation and development style you have free rein". | docs/README.md says how to develop and test; every new module documented. |
+
+## Posters for Christmas (C): from 2026-12-19
+
+The owner, 2026-12-19: "i am planning to gift some prints of those, maybe as posters in a collage or arrangement, for Christmas. i need to refine the iridescent shader, mostly just playing with the sliders, it has a lot of those. do you have some ideas for collages? a few years ago i made a 3x3 collage which showed how a cube got several operators applied and changed over time. i made it a poster. "conway polyhedron operators" on top and the operator under each evolution of the cube. maybe a star or a tree instead of a sequence? arrows from an initial shape either in the middle or from the top or bottom to derived shapes. sometimes even merging when dual-op is the same as op-dual", and: "an artsy one could also be an echo of an optimization run. meaning: a transparent overlay of how the shape evolves under a shape optimizer over time. different temporal accumulations such as transparency, add, diff, mask, etc, maybe with color changing over time as an option, could look nice. or instead of an optimization, maybe just how a shape is turning."
+
+Print size: A2 at 300 dpi is about 4961 × 7016 px; text as vector (SVG), pictures from Blender.
+
+Then: "yeah actually build all of those operator and echo posters you suggested. put that in a backlog or other document so that you dont forget the overview". The overview, designs and status are in [posters.md](posters.md).
+
+| ID | item | done when |
+|---|---|---|
+| C1 | **Built 2026-12-19**, owner to try. Iridescent variations sheet (*Try variations…*). | The owner finds a setting they like with it. |
+| C2 | **Built 2026-12-19** (the Echo panel; 2026-12-20: every round recorded, spacing by change interpolated, *Run the last step again*, moving and scaling, add and difference auto-exposed). Echo of an optimizer run: accumulated frames, blend modes, colour over time, mask. | A print-size echo from the page. |
+| C3 | **Built 2026-12-19** (the Echo panel). Echo of the shape turning. | As C2. |
+| C4 | **Built 2026-12-20** (`poster.html`). Operator graph poster: arrows labelled by operator, equal shapes merged, tree (columns) and radial layouts. | An SVG poster. |
+| C5 | **Built 2026-12-20** (`poster.html`). Dual pairs poster. | An SVG poster. |
+| C6 | **Built 2026-12-20** (`poster.html`). Periodic table poster (seeds × operators). | An SVG poster. |
+| C7 | **Built 2026-12-20** (`poster.html`). Spectral starts poster (one graph, 16 shapes). | An SVG poster. |
+| C8 | **Built 2026-12-20** (`poster.html`). Morph strip (truncation depth). | An SVG poster. |
 
 ## Rendering (R): [rendering.md](rendering.md)
 
@@ -28,7 +62,7 @@ The tools (X1 self-intersection, X2 survey harness) are built; each question sta
 | X5 | **Which graphs give affine stars**; test the zone hypothesis (self-crossing zones collapse). → [X5](exploration.md#x5-which-graphs-give-affine-stars) | Zone counts and collapse predictions checked on the known cases. |
 | X6 | **Several resting points of Regular faces**: list them by many symmetric starts and clustering. → [X6](exploration.md#x6-several-resting-points-of-regular-faces) | Counts for `dosmA5` and a few others. |
 | X7 | **Predict and classify in general**, from the accumulated surveys. → [X7](exploration.md#x7-predicting-and-classifying-in-general) | Ongoing; rules recorded as found. |
-| X8 | **LLM-guided search for nice renders** (first run by hand 2026-10-24: 12-shape gallery, findings in the doc. **Paused by the owner** the same day: he will decide later how to go on) (owner, 2026-10-23): a loop in which a vision-capable model proposes shapes, optimizer chains and render settings (look, scene, light, camera), looks at the renders, and keeps what it judges nice or artsy, building a gallery and notes on what works. → [X8](exploration.md#x8-llm-guided-search-for-nice-renders) | A first run with its gallery shown to the owner, and the harness documented. |
+| X8 | **LLM-guided search for nice renders** (first run by hand 2026-10-24: 12-shape gallery, findings in the doc. **Paused by the owner** the same day: they will decide later how to go on) (owner, 2026-10-23): a loop in which a vision-capable model proposes shapes, optimizer chains and render settings (look, scene, light, camera), looks at the renders, and keeps what it judges nice or artsy, building a gallery and notes on what works. → [X8](exploration.md#x8-llm-guided-search-for-nice-renders) | A first run with its gallery shown to the owner, and the harness documented. |
 
 ## Optimizers (O): [realization/README.md](realization/README.md#goal-b-artsy-shapes)
 
@@ -51,6 +85,13 @@ The owner has mostly stopped looking for new artsy optimizers (2026-10-23). The 
 
 ## Done
 
+- **2026-12-19.** Tile controls: "tiles need to be better controllable. need to be able to make them thinner without stepping. tiles are often just very thin. so log spaced controls for that maybe?" (owner, 2026-12-19). Thickness is logarithmic from 0.002 to 1 edge length (far left flat); Detach goes as the square of the slider, so small gaps get most of its travel (`js/ui/look.js`).
+- **2026-12-19.** U2, U3 The Appearance and Scene panels redesigned ([ui.md](ui.md)): Body (faces, soft, tubes, edges only), Material (matte, glossy, metal, glass, iridescent, glowing), Colour, Edges; what shows follows from those choices only; the looks are now presets in a one-shot "Start from…" menu (`js/ui/presets.js`). One surface description for the viewer, RT and Blender (`js/render/surface.js`). Every former look renders as before (`tests/shots.txt`). New URL keys `b`, `tn`, `core`.
+- **2026-12-19.** R25 in Blender, R26 With depth of field the Blender scene builds the lines as thin geometry, so Cycles blurs them; hidden lines match the page's shade. Export panel open, Save Blender scene beside Render & save. All 18 test scenes render in Blender 4.2 headless (`tests/blender.mjs`), about 8 s each at 512² and 64 samples on the test machine's GPU.
+- **2026-12-19.** P1 `main.js` split into `js/ui/` (state, shape, realize, look, presets, export); the viewer's shader, stage and pointer into `js/render/paint.js`, `stage.js`, `pointer.js`. `viewer.js` stays at about 680 lines: one class whose methods share its state. P2 docs/README.md: module map and how to run the browser tests.
+- **2026-12-19.** R24 Focus 0–1 from the shape's nearest to its farthest point, live (`Viewer.lens`). R25 in the page: depth of field in the fast view (`js/render/dof.js`) and on the drawn lines (`js/render/lines.js`); Blender's lines still to do (with R26). → [R4](rendering.md#r4-depth-of-field)
+- **2026-12-19.** R23 Grain without stripes: integer hash, round specks, gradient-noise mottle (`js/render/grain.js`); `tests/grain.mjs` checks for a direction. → [R10](rendering.md#r10-paper-finish)
+- **2026-12-19.** P1, first step: the modules in `js/graph`, `js/realize`, `js/render`, `js/ui`; every render unchanged (`tests/shots.mjs`, `tests/compare.py`).
 - **2026-10-24.** O1 Symmetric random start: random points made exactly symmetric under a chosen subgroup (all, rotations, round a face or vertex), kept by the optimizers after it; 36 sample renders and findings shown to the owner. → [realization/README.md](realization/README.md#goal-b-artsy-shapes)
 - **2026-10-24.** R1 Looks: a Look menu with eleven looks (paper, mathy, sculpture, tiles, glass, iridescent, godrays, tubes, glowing lines, soft, plus custom), each with only its controls; Tone (the site's OKLCh picker), Subsurface, Refraction, Light inside, Fog, Form, Tube width, Rounding, Glow, Metal, Inset. Approved by the owner; no preset left unused; old URLs dropped by the owner. The Examples menu is now Favourites, at the top of Shape. → [R1](rendering.md#r1-looks-instead-of-materials--palettes--styles)
 - **2026-10-23.** X1 self-intersection test (`js/selfx.js`, `selfX` in `metrics()`), calibrated: 0 on every catalogue shape, many on stellations; X2 survey harness (`tests/survey.mjs`, CSV or JSON, optional screenshots). → [exploration.md](exploration.md#tools)

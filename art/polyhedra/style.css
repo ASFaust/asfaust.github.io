@@ -81,7 +81,7 @@ body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; bac
 .toggle:has(input:checked) { border-color: var(--color-text-primary); }
 .controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.5rem; margin: 0.6rem 0 0.3rem; }
 .stats { font-size: 12px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; text-align: center; min-height: 1.2em; margin-bottom: 0.4rem; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-button {
+button, a.wide-btn {
   font: inherit;
   font-size: 13px;
   background: none;
@@ -91,7 +91,9 @@ button {
   padding: 0.4rem 0.8rem;
   cursor: pointer;
 }
-button:hover { border-color: var(--color-text-secondary); }
+button:hover, a.wide-btn:hover { border-color: var(--color-text-secondary); }
+/* a link that looks like a button */
+a.wide-btn { display: block; box-sizing: border-box; text-align: center; text-decoration: none; }
 button:disabled { color: var(--color-text-secondary); cursor: default; border-color: var(--color-border-secondary); }
 .hint { font-size: 12px; line-height: 1.6; color: var(--color-text-secondary); margin: 0.75rem 0 1rem; }
 .hint code { font-family: var(--font-mono); font-size: 0.95em; color: var(--color-text-primary); }
@@ -124,8 +126,22 @@ summary { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transf
 .row > button { flex: none; }
 .wide { grid-column: 1 / -1; }
 .hidden { display: none; }
-/* controls the chosen look does not use */
-.offlook { display: none; }
+/* a group of controls within a panel: Body, Material, Colour, Edges; Background, Ground, … */
+h4.group { font-size: 12px; font-weight: 600; color: var(--color-text-primary); margin: 0.4rem 0 -0.4rem; padding-top: 0.7rem; border-top: 1px dashed var(--color-border-secondary); }
+.params > h4.group:first-child, .param.wide + h4.group:nth-child(2) { border-top: none; }
+/* a choice of a few, all in sight: one button each, the chosen one marked */
+.seg { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.seg button { flex: 1 1 auto; padding: 0.35rem 0.6rem; }
+.seg button[aria-checked="true"] { border-color: var(--color-text-primary); background: color-mix(in srgb, var(--color-text-primary) 8%, transparent); font-weight: 500; }
+.seg button:disabled { opacity: 0.45; }
+/* marks a control that only the path tracer and Blender show */
+.param label em { font-style: normal; font-size: 9px; letter-spacing: 0.05em; border: 1px solid var(--color-border-secondary); border-radius: 3px; padding: 0 0.25rem; margin-left: 0.3rem; color: var(--color-text-secondary); vertical-align: 1px; }
+/* rarer controls folded away */
+details.more { border: none; padding: 0; }
+details.more > summary { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; }
+details.more > .params { margin-top: 0.6rem; }
+.export-row button { flex: 1; }
+.note:empty { display: none; }
 .note { font-size: 12px; line-height: 1.6; color: var(--color-text-secondary); min-height: 1.6em; margin-top: 0.3rem; }
 .note.bad { color: var(--bad); }
 
@@ -186,3 +202,23 @@ dialog.info .notes { padding: 1.25rem 1.25rem 0.5rem; }
 .swatches span { display: contents; }
 .swatches oklch-picker { width: 1.8rem; height: 1.8rem; }
 .swatches button { padding: 0 0.5rem; height: 1.8rem; }
+
+/* the iridescent variations: a sheet of pictures to pick from (js/ui/variations.js) */
+.wide-btn { width: 100%; margin-bottom: 0.3rem; }
+dialog.variations { width: min(980px, calc(100vw - 2rem)); }
+.var-tools { display: flex; align-items: center; gap: 0.4rem; font-size: 12px; color: var(--color-text-secondary); }
+.var-tools button { border: 1px solid var(--color-border-secondary); font-size: 13px; padding: 0.25rem 0.6rem; }
+.var-tools #varClose { border: none; }
+.var-note { padding: 0.8rem 1.25rem 0; font-size: 12px; color: var(--color-text-secondary); }
+.var-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; padding: 0.8rem 1.25rem 1.25rem; }
+.var-grid button { padding: 0; aspect-ratio: 1; border: 1px solid var(--color-border-secondary); border-radius: 4px; overflow: hidden; background: var(--color-bg-secondary, transparent); }
+.var-grid button:hover { border-color: var(--color-text-primary); }
+.var-grid button.current { outline: 2px solid var(--color-text-primary); outline-offset: 1px; }
+.var-grid img { width: 100%; height: 100%; display: block; }
+
+/* the echo preview (js/ui/echo.js) */
+.echo-image { width: 100%; margin-top: 0.6rem; border: 1px solid var(--color-border-secondary); border-radius: 4px; }
+
+.presets { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.presets span { font-size: 0.85em; opacity: 0.75; }
+.presets button { flex: 1; }

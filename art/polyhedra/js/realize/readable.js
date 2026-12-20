@@ -16,9 +16,9 @@
 // the canonical iteration until the shape becomes convex.
 // Details and findings: docs/realization/readable.md.
 
-import { topology, ring } from './mesh.js';
+import { topology, ring } from '../graph/mesh.js';
 import { Realizer, flatten } from './canonical.js';
-import { symmetrize } from './symmetry.js';
+import { symmetrize } from '../graph/symmetry.js';
 
 // MU is only a tie-breaker: at 0.1 it already undoes half of what readability gains on tttttD
 const TAU = 0.6, LAMBDA = 10, POW = 4, MU = 0.001;

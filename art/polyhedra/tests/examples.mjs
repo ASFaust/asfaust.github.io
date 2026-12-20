@@ -3,9 +3,9 @@
 // would change an old link shows up. Slow: a few minutes, most of it in the near misses.
 // node tests/examples.mjs [--print] [name filter]
 
-import { Session } from '../js/pipeline.js';
-import { parseSteps, message } from '../js/chain.js';
-import { EXAMPLES } from '../js/examples.js';
+import { Session } from '../js/realize/pipeline.js';
+import { parseSteps, message } from '../js/realize/chain.js';
+import { EXAMPLES } from '../js/ui/examples.js';
 import { metrics, expect, finish } from './lib.mjs';
 
 // faces, inward faces and reflex edges, from the catalogue

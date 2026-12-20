@@ -6,26 +6,28 @@
 // directional light is (so its shadow is soft), a sky for the rest of the light, and the stage
 // colour as the background. The drawn lines are not traced; the viewer lays them over the result.
 
-import * as THREE from '../vendor/three.module.min.js';
-import { WebGLPathTracer, GradientEquirectTexture, DenoiseMaterial, PhysicalCamera, FogVolumeMaterial } from '../vendor/three-gpu-pathtracer.js';
-import { FullScreenQuad } from '../vendor/addons/postprocessing/Pass.js';
+import * as THREE from '../../vendor/three.module.min.js';
+import { WebGLPathTracer, GradientEquirectTexture, DenoiseMaterial, PhysicalCamera, FogVolumeMaterial } from '../../vendor/three-gpu-pathtracer.js';
+import { FullScreenQuad } from '../../vendor/addons/postprocessing/Pass.js';
 import { filmT, holoTerm, iriColour } from './film.js';
-import { FOG_BOX, FOG_DENSITY } from './viewer.js';
+import { FOG_BOX, FOG_DENSITY } from './stage.js';
+import { surface, GLOW } from './surface.js';
 
 // the most triangles the iridescent faces are subdivided into
 const IRI_TRIANGLES = 2e5;
 
-// the traced materials, for the viewer's materials; glass is a style, so it overrides them
-const MATERIALS = {
-  matte: o => o.sss > 0 ? translucent(o, 1) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }),
-  glossy: o => o.sss > 0 ? translucent(o, 0.35, { clearcoat: 1, clearcoatRoughness: 0.08 })
-    : new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.35, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08 }),
-  // the colour baked into the vertex colours (iridescent() below), with the sliders' shine; with
-  // none, fully rough (a specular intensity of 0 gave black specks, from NaNs in the tracer)
-  iridescent: o => o.spec > 0 ? new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: o.rough, metalness: 0, specularIntensity: o.spec })
-    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }),
-  glass: o => new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.03, metalness: 0, transmission: 1, ior: o.ior, thickness: 0.05, side: THREE.DoubleSide }),
-};
+// The traced material for a surface (surface.js). Subsurface stands in as a frosted transmission
+// (translucent, below); a specular intensity of 0 traced black specks (NaNs), so a material without
+// highlights is a fully rough standard one instead. colour: the body's one colour, or none for the
+// faces' vertex colours.
+function material(S, colour = null, extra = {}) {
+  const c = colour ? { color: colour } : { vertexColors: true };
+  if (S.transmission > 0) return new THREE.MeshPhysicalMaterial({ ...c, roughness: S.roughness, metalness: 0, transmission: 1, ior: S.ior, thickness: 0.05, side: THREE.DoubleSide, ...extra });
+  const glow = S.glow > 0 && colour ? { emissive: colour, emissiveIntensity: GLOW * S.glow } : {};
+  if (S.subsurface > 0 && !S.metalness) return translucent(S, { ...c, ...glow, ...(S.clearcoat ? { clearcoat: 1, clearcoatRoughness: 0.08 } : {}), ...extra });
+  if (S.specular === 0) return new THREE.MeshStandardMaterial({ ...c, ...glow, roughness: 1, metalness: S.metalness, ...extra });
+  return new THREE.MeshPhysicalMaterial({ ...c, ...glow, roughness: S.roughness, metalness: S.metalness, specularIntensity: S.specular, clearcoat: S.clearcoat, clearcoatRoughness: 0.08, ...extra });
+}
 
 // The iridescent faces for the tracer, which takes no custom shaders: every triangle the viewer
 // draws subdivided n × n, with the colour of film.js computed at each new corner for the camera as
@@ -77,21 +79,27 @@ function iridescent(v) {
 // Subsurface scattering, which the tracer does not have, stood in for by part of the light passing
 // into the solid through a frosted surface and being dimmed on its way through: light reaches the
 // shaded side and the creases, as in wax or marble (Blender gets real subsurface scattering).
-function translucent(o, roughness, extra = {}) {
-  return new THREE.MeshPhysicalMaterial({
-    vertexColors: true, metalness: 0, roughness, transmission: 0.4 * o.sss, ior: 1.4, ...extra,
-  });
+function translucent(S, props) {
+  return new THREE.MeshPhysicalMaterial({ metalness: 0, roughness: S.roughness, transmission: 0.4 * S.subsurface, ior: 1.4, ...props });
 }
 
-// the material of the other forms, as the viewer's: the tone, its metal, roughness and glow, and
-// subsurface as for the faces
-function formMaterial(v) {
-  const o = v.opts, f = v.formMat;
-  const props = { color: f.color.clone(), metalness: o.metal, roughness: o.rough, emissive: f.emissive.clone(), emissiveIntensity: f.emissiveIntensity };
-  if (o.sss > 0 && !o.metal) { const m = translucent(o, o.rough, props); m.vertexColors = false; return m; }
-  // a specular intensity of 0 traced black specks: a matte form is fully rough instead
-  if (f.specularIntensity === 0) return new THREE.MeshStandardMaterial({ ...props, roughness: 1 });
-  return new THREE.MeshPhysicalMaterial(props);
+// A glowing body's light is in its own colour, but the tracer's emission is one colour per
+// material: the faces are split into one mesh per colour (a handful: one per kind of face).
+function byColour(g) {
+  const P = g.attributes.position.array, N = g.attributes.normal.array, C = g.attributes.color.array, groups = new Map();
+  for (let t = 0; t < P.length / 9; t++) {
+    const key = [C[12 * t], C[12 * t + 1], C[12 * t + 2]].join();
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(t);
+  }
+  return [...groups.values()].map(ts => {
+    const h = new THREE.BufferGeometry(), p = new Float32Array(9 * ts.length), n = new Float32Array(9 * ts.length), c = new Float32Array(12 * ts.length);
+    ts.forEach((t, i) => { p.set(P.subarray(9 * t, 9 * t + 9), 9 * i); n.set(N.subarray(9 * t, 9 * t + 9), 9 * i); c.set(C.subarray(12 * t, 12 * t + 12), 12 * i); });
+    h.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    h.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+    h.setAttribute('color', new THREE.BufferAttribute(c, 4));
+    return [h, new THREE.Color(c[0], c[1], c[2])];
+  });
 }
 
 export class Tracer {
@@ -142,27 +150,28 @@ export class Tracer {
       g.setIndex(m.geometry.index.clone());
       return g;
     };
-    if (v.form.visible) add(copy(v.form), formMaterial(v), v.form.matrixWorld);
+    const S = surface(o), k = v.kind();
+    if (v.form.visible) add(copy(v.form), material(S, v.formMat.color.clone()), v.form.matrixWorld);
     if (v.inset.visible) add(copy(v.inset), new THREE.MeshPhysicalMaterial({ color: v.insetMat.color, metalness: 1, roughness: v.insetMat.roughness }), v.inset.matrixWorld);
-    if (o.style !== 'frame' && o.form === 'faces') {
-      const mat = (MATERIALS[o.style === 'glass' ? 'glass' : o.material] || MATERIALS.matte)(o);
+    if (!k.frame && k.form === 'faces') {
       // flat detached faces are seen from both sides
-      if (v.tiles === 1) mat.side = THREE.DoubleSide;
+      const extra = v.tiles === 1 ? { side: THREE.DoubleSide } : {};
       // Only what the tracer reads (the viewer's geometry also carries the edge distances and face
       // numbers for its shaders), and the colours as RGBA: the tracer gives meshes without colours
       // four components and merges everything into one buffer, so three would be read with the
       // wrong stride, and some faces would come out black.
       const src = v.faces.geometry.attributes;
       let g;
-      if (o.material === 'iridescent' && o.style !== 'glass') g = iridescent(v);
+      if (k.film) g = iridescent(v);
       else {
         g = new THREE.BufferGeometry();
-        for (const k of ['position', 'normal']) g.setAttribute(k, src[k].clone());
+        for (const name of ['position', 'normal']) g.setAttribute(name, src[name].clone());
         const c3 = src.color.array, c4 = new Float32Array(c3.length / 3 * 4).fill(1);
         for (let i = 0, j = 0; i < c3.length; i += 3, j += 4) { c4[j] = c3[i]; c4[j + 1] = c3[i + 1]; c4[j + 2] = c3[i + 2]; }
         g.setAttribute('color', new THREE.BufferAttribute(c4, 4));
       }
-      add(g, mat, v.faces.matrixWorld);
+      if (S.glow > 0 && !k.film) for (const [h, colour] of byColour(g)) add(h, material(S, colour, extra), v.faces.matrixWorld);
+      else add(g, material(S, null, extra), v.faces.matrixWorld);
     }
     if (v.stage.visible) {
       v.stage.traverse(m => {

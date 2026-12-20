@@ -9,8 +9,14 @@
 // Three passes after the scene: faces → face buffer; capsules → coverage (red visible, green hidden,
 // blended by maximum, so that capsules meeting at a vertex join without darker dots); then the
 // coverage as ink over the picture.
+//
+// Depth of field (R25): a thin line seen through a lens with an opening is the line spread over the
+// circle of confusion of its depth, c pixels across, so it widens by c and pales, keeping its ink.
+// Across the line, a disc smeared along it gives a half-ellipse profile; each end of a segment has
+// the circle of its own depth, so a line going into the depth blurs more and more. The visibility
+// test stays at the nearest point of the segment, so blurred lines are hidden where sharp ones are.
 
-import * as THREE from '../vendor/three.module.min.js';
+import * as THREE from '../../vendor/three.module.min.js';
 
 const ID_VERTEX = `
 attribute float fid;
@@ -40,19 +46,25 @@ uniform vec2 uRes;
 uniform float uHalf;
 uniform float uDepth;
 uniform float uRef;
+uniform float uCoc;
+uniform float uFocus;
 varying vec2 vA;
 varying vec2 vB;
 varying vec2 vH;
+varying vec2 vC;
 varying vec2 vFaces;
 float halfWidth(float w) { return uHalf * pow(uRef / w, uDepth); }
+// the diameter in pixels of the circle of confusion at view depth w
+float coc(float w) { return uCoc * abs(w - uFocus) / w; }
 void main() {
   vec4 a = projectionMatrix * modelViewMatrix * vec4(aStart, 1.0);
   vec4 b = projectionMatrix * modelViewMatrix * vec4(aEnd, 1.0);
   vA = (a.xy / a.w * 0.5 + 0.5) * uRes;
   vB = (b.xy / b.w * 0.5 + 0.5) * uRes;
   vH = vec2(halfWidth(a.w), halfWidth(b.w));
+  vC = vec2(coc(a.w), coc(b.w));
   vFaces = aFaces + 1.0;
-  float pad = max(vH.x, vH.y) + 1.0;
+  float pad = max(vH.x + 0.5 * vC.x, vH.y + 0.5 * vC.y) + 1.0;
   vec2 d = vB - vA;
   d = dot(d, d) > 1e-12 ? normalize(d) : vec2(1.0, 0.0);
   vec2 s = mix(vA, vB, corner.x) + pad * ((2.0 * corner.x - 1.0) * d + corner.y * vec2(-d.y, d.x));
@@ -65,6 +77,7 @@ uniform vec2 uRes;
 varying vec2 vA;
 varying vec2 vB;
 varying vec2 vH;
+varying vec2 vC;
 varying vec2 vFaces;
 float idAt(vec2 q) {
   vec4 c = texelFetch(uIds, ivec2(clamp(q, vec2(0.0), uRes - 1.0)), 0) * 255.0;
@@ -75,7 +88,14 @@ void main() {
   vec2 p = gl_FragCoord.xy, ab = vB - vA;
   float t = clamp(dot(p - vA, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
   vec2 c = vA + t * ab;
-  float cover = clamp(mix(vH.x, vH.y, t) + 0.5 - length(p - c), 0.0, 1.0);
+  float h = mix(vH.x, vH.y, t), cc = mix(vC.x, vC.y, t), dist = length(p - c);
+  float cover = clamp(h + 0.5 - dist, 0.0, 1.0);
+  if (cc > 0.5) {
+    // the blurred line: half as wide again as the circle, the same ink in a half-ellipse
+    float hb = h + 0.5 * cc, q = dist / hb;
+    float blurred = min(1.0, 4.0 * max(h, 0.5) / (3.14159265 * hb)) * sqrt(max(0.0, 1.0 - q * q));
+    cover = mix(cover, blurred, smoothstep(0.5, 2.0, cc));
+  }
   if (cover <= 0.0) discard;
   // the faces on either side of the edge at the nearest point of the segment; a face seen almost
   // edge-on is thinner than a pixel, hence several distances
@@ -107,7 +127,7 @@ export class Lines {
     this.cover.depthBuffer = false;
     this.idMat = new THREE.ShaderMaterial({ vertexShader: ID_VERTEX, fragmentShader: ID_FRAGMENT, side: THREE.DoubleSide });
     this.uniforms = {
-      uRes: { value: new THREE.Vector2(1, 1) }, uHalf: { value: 1 }, uDepth: { value: 0 }, uRef: { value: 1 },
+      uRes: { value: new THREE.Vector2(1, 1) }, uHalf: { value: 1 }, uDepth: { value: 0 }, uRef: { value: 1 }, uCoc: { value: 0 }, uFocus: { value: 1 },
       uIds: { value: this.ids.texture },
     };
     this.lineMat = new THREE.ShaderMaterial({
@@ -174,8 +194,9 @@ export class Lines {
   // Draws the lines over what the renderer has just drawn to the screen. width is the full line
   // width in pixels; depth makes far lines thinner, as (camera distance / depth)^depth; hidden is
   // how strongly the hidden lines show; hide lists what is not the shape (the stage), left out of
-  // the face buffer.
-  draw(renderer, scene, camera, group, { width, depth, hidden, ink, hide = [] }) {
+  // the face buffer; blur is the depth of field, { coc, focus }: the circle of confusion at view
+  // depth w is coc × |w − focus| / w pixels across (Viewer.blurPixels).
+  draw(renderer, scene, camera, group, { width, depth, hidden, ink, hide = [], blur = null }) {
     if (!this.edges || width <= 0) return;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     if (this.ids.width !== size.x || this.ids.height !== size.y) { this.ids.setSize(size.x, size.y); this.cover.setSize(size.x, size.y); }
@@ -194,9 +215,12 @@ export class Lines {
 
     this.lineGroup.quaternion.copy(group.quaternion);
     this.lineGroup.position.copy(group.position);
+    this.lineGroup.scale.copy(group.scale);
     Object.assign(this.uniforms.uRes.value, { x: size.x, y: size.y });
     this.uniforms.uHalf.value = width / 2;
     this.uniforms.uDepth.value = depth;
+    this.uniforms.uCoc.value = blur ? blur.coc : 0;
+    this.uniforms.uFocus.value = blur ? blur.focus : 1;
     this.uniforms.uRef.value = camera.position.length();
     renderer.setRenderTarget(this.cover);
     renderer.clear();

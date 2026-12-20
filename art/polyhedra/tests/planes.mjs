@@ -18,9 +18,9 @@
 // as build() leaves it, relaxed between operators), canonical (fully realized, up to 30,000 rounds).
 
 import { writeFileSync } from 'node:fs';
-import { build, Realization } from '../js/pipeline.js';
-import { flatten } from '../js/canonical.js';
-import { topology, ring, centroids, normals } from '../js/mesh.js';
+import { build, Realization } from '../js/realize/pipeline.js';
+import { flatten } from '../js/realize/canonical.js';
+import { topology, ring, centroids, normals } from '../js/graph/mesh.js';
 import { metrics } from './lib.mjs';
 
 const args = process.argv.slice(2);

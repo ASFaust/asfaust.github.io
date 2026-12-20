@@ -25,12 +25,12 @@ import { spawnSync } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Session } from '../js/pipeline.js';
-import { parse } from '../js/notation.js';
-import { parseSteps, message } from '../js/chain.js';
-import { EXAMPLES } from '../js/examples.js';
-import { fitMatrices, pointGroup } from '../js/symmetry.js';
-import { density } from '../js/spectral.js';
+import { Session } from '../js/realize/pipeline.js';
+import { parse } from '../js/graph/notation.js';
+import { parseSteps, message } from '../js/realize/chain.js';
+import { EXAMPLES } from '../js/ui/examples.js';
+import { fitMatrices, pointGroup } from '../js/graph/symmetry.js';
+import { density } from '../js/realize/spectral.js';
 import { metrics, randomStrings } from './lib.mjs';
 
 const args = process.argv.slice(2);

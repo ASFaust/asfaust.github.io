@@ -5,7 +5,7 @@
 import { OPTIMIZERS } from './pipeline.js';
 import { TARGETS } from './faces.js';
 import { MATRICES } from './spectral.js';
-import { SUBGROUPS } from './symmetry.js';
+import { SUBGROUPS } from '../graph/symmetry.js';
 
 export const NUM = (v, lo, hi, d) => (isFinite(+v) && v !== '' && v !== null && v !== undefined ? Math.min(hi, Math.max(lo, +v)) : d);
 export const ONE = (v, list, d) => (list.includes(v) ? v : d);

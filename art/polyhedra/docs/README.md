@@ -30,6 +30,8 @@ It is a JavaScript port of the owner's C++/Python library **PolyOp** (`/home/and
 | [realization/spectral.md](realization/spectral.md) | Spectral inits: eigenvectors of graph matrices. |
 | [realization/nozono.md](realization/nozono.md) | Maths note by the owner: midpoint iteration, affine-regular polygons, rank-3 coplanarity. Do not restructure it. |
 | [symmetry.md](symmetry.md) | Automorphisms, symmetry matrices, point groups, and subgroups (open). |
+| [posters.md](posters.md) | The Christmas posters (echo, operator graph, dual pairs, table, spectral grid, morph): designs, status, how to print. |
+| [ui.md](ui.md) | The Appearance, Scene and Export panels: the design, what shows when, the URL keys. |
 
 ### How the docs are kept
 
@@ -62,39 +64,72 @@ There is no build step. The page uses plain ES modules, loaded directly by the b
 
 ```
 index.html, style.css     the page; layout copied from art/mandelbrot (viewer left, panels right, Info dialog)
-js/main.js                UI wiring, state, URL hash, worker jobs, steps list, Share (pruning worker), the Mix, stats line, palette swatches
-js/chain.js               the chain of steps in the URL: parseSteps, stepsText, the worker message (shared with the tests)
-js/examples.js            the examples menu: the catalogue's links with the owner's short names
-js/worker.js              one job per worker: build → symmetries → realize, posting positions live; keeps the state after every step; a second instance prunes a chain for Share
-js/pipeline.js            build, OPTIMIZERS, one optimizer run (Realization), Session (one shape and its steps), prune; shared by worker.js and the tests
-js/notation.js            parse "tk4dD" → { ops, seed }, describe(), size estimate()
-js/seeds.js               seed polyhedra from coordinates (Platonic, P/A/Y/U families, 35 Johnson solids)
-js/hull.js                3D convex hull with coplanar faces merged; builds every seed
-js/mesh.js                Polyhedron class, half-edge topology(), ring(), check(), centroids, normals
-js/operators.js           Conway operators on half-edges; OPS table (names, composites, growth formulas)
-js/canonical.js           flatten(), Realizer: Hart's canonicalization and the planar-only mode (Flat faces)
-js/faces.js               FaceRelaxer: detach-and-merge with weighted targets over faces, edges and vertices; one target = one button, several = Mix
-js/spectral.js            SymmetricEigen, spectralStarts(), density()
-js/frame.js               whiten (ZCA), the old adjustments (still replayed), shake, random positions, rng, jacobi, shapeDistance
-js/readable.js            Readable optimizer; readability()
-js/symmetry.js            automorphisms(), fitMatrices(), symmetrize(), pointGroup(), views() (symmetric orientations)
-js/viewer.js              three.js scene, painted-edges shader, materials, palette colouring, export render
-js/selfx.js               selfIntersections(): which pairs of faces pass through each other (X1)
-js/tiles.js               detached faces (R7): the tiles' faces and positions
-js/forms.js               other forms (R1): Catmull–Clark smoothing and the edge lattice for tubes
-js/film.js                the iridescent colour (R8): bands, angle, holo and rings on a colour wheel, in JS and GLSL
-js/lines.js               edges drawn on the screen: face-ID buffer, capsule lines, ink composite
-js/blender.js             the Blender scene script: the RT scene as data plus Python that builds it for Cycles
-js/trace.js               RT: the scene copied for three-gpu-pathtracer, traced a tile per frame (loaded on demand)
-js/palettes.js            palette presets, hex ↔ linear helpers
-js/colour.js              OKLCh → linear sRGB, golden-angle generated palette
-js/export.js              OBJ, binary STL, download helper
-tests/                    Node scripts (below)
+poster.html, poster.css   the poster page (posters.md, C4–C8): settings left, the poster's SVG right
+js/main.js                makes the viewer, wires the panels, opens the state in the link (load)
+
+js/ui/                    the panels; one state object shared by all (state.js)
+  state.js                DEFAULTS, sanitize, consistent, KEYS, the URL hash (hashText, readHash, writeHash); st and viewer
+  shape.js                Shape panel: favourites' pickers, notation, operator buttons, seed, named shapes, Random
+  realize.js              Realization panel: the worker jobs (run, optimize), steps list, the Mix, stats line, Share (pruning worker)
+  look.js                 Appearance and Scene panels: controls bound to keys, what shows (SHOW)
+  options.js              the state → viewer options and palette (shared with the poster page)
+  variations.js           the iridescent variations sheet (C1)
+  echo.js                 the Echo panel: the recording of the last step, moving, scaling, turning; render() (C2, C3)
+  presets.js              "Start from…": the presets (former looks), each sets every key of BASE
+  export.js               Export panel and the toolbar's Save PNG and RT: render & save, Blender scene, OBJ, STL
+  examples.js             the examples menu: the catalogue's links with the owner's short names
+
+js/graph/                 combinatorics: the polyhedron as faces
+  mesh.js                 Polyhedron class, half-edge topology(), ring(), check(), centroids, normals
+  hull.js                 3D convex hull with coplanar faces merged; builds every seed
+  seeds.js                seed polyhedra from coordinates (Platonic, P/A/Y/U families, 35 Johnson solids)
+  operators.js            Conway operators on half-edges; OPS table (names, composites, growth formulas)
+  notation.js             parse "tk4dD" → { ops, seed }, describe(), size estimate()
+  symmetry.js             automorphisms(), fitMatrices(), symmetrize(), pointGroup(), views() (symmetric orientations)
+  names.js                the named polyhedra (notation → name), for the Shape panel and the posters' labels
+
+js/realize/               geometry: where the vertices go
+  chain.js                the chain of steps in the URL: parseSteps, stepsText, the worker message; NUM, ONE (shared with the tests)
+  worker.js               one job per worker: build → symmetries → realize, posting positions live; a second instance prunes a chain for Share
+  pipeline.js             build, OPTIMIZERS, one optimizer run (Realization), Session (one shape and its steps), prune
+  canonical.js            flatten(), Realizer: Hart's canonicalization and the planar-only mode (Flat faces)
+  faces.js                FaceRelaxer: detach-and-merge with weighted targets; one target = one button, several = Mix
+  spectral.js             SymmetricEigen, spectralStarts(), density()
+  frame.js                whiten (ZCA), the old adjustments (still replayed), shake, random positions, rng, jacobi, shapeDistance
+  readable.js             Readable optimizer; readability()
+  selfx.js                selfIntersections(): which pairs of faces pass through each other (X1)
+
+js/render/                pictures
+  viewer.js               three.js scene: BODIES, kind(), the faces' shader, palette colouring, lights, ground, camera, lens, snapshot
+  surface.js              MATERIALS: one description of the surface (roughness, metal, coat, glass, subsurface, glow, film) for all three renderers
+  lines.js                edges drawn on the screen: face-ID buffer, capsule lines with depth-of-field blur, ink composite
+  dof.js                  depth of field in the fast view: tile reach, then a gather over the colour and depth
+  grain.js                the paper grain: one antialiased dot per cell (integer hash) and a gradient-noise mottle
+  tiles.js                detached faces (R7): the tiles' faces and positions
+  forms.js                soft and tube forms (R1): Catmull–Clark smoothing and the edge lattice for tubes
+  film.js                 the iridescent colour (R8): bands, angle, holo and rings on a colour wheel, in JS and GLSL
+  trace.js                RT: the scene copied for three-gpu-pathtracer, traced a tile per frame (loaded on demand)
+  blender.js              the Blender scene script: the scene as data plus Python that builds it for Cycles
+  palettes.js             palette presets, hex ↔ linear helpers
+  colour.js               OKLCh → linear sRGB, golden-angle generated palette
+  export.js               OBJ, binary STL, download helper
+  echo.js                 the echo: frames accumulated on the GPU (BLENDS, MASKS), auto exposure, read back in strips
+  stage.js, pointer.js, paint.js   the viewer's ground and lights, its drag and pinch, the faces' painted edges
+
+js/poster/                the posters (posters.md)
+  main.js                 poster.html: settings in the hash, building, drawing each shape with one off-screen viewer, Save SVG/PNG
+  worker.js               builds and realizes the cells; fingerprints; morph cells; the named shapes' fingerprints
+  layout.js               plan() the shapes of each kind, arrange() them (tree, radial, pairs, table, grid), svg()
+  fingerprint.js          canonical code of the face map (mirror images equal): which strings give the same shape
+  morph.js                a shape cut by its dual's planes, t from 0 (X) through tX, aX, tdX to 1 (dX)
+
 vendor/                   three.module.min.js (r170), RoomEnvironment.js, addons/postprocessing/Pass.js (for the path tracer), three-gpu-pathtracer.js 0.0.23, three-mesh-bvh.js 0.8.3
 ```
 
+**How the look reaches the pictures.** The state (`ui/state.js`) is the controls' values, nothing derived. `ui/look.js` turns it into the viewer's options; the viewer derives what kind of picture it is (`kind()`: frame, form, see-through, film) and the surface (`surface()` in `render/surface.js`), and the path tracer and the Blender export read the same two, so the three renderers cannot disagree about what a material is. See [ui.md](ui.md) for the design of the panels and [rendering.md](rendering.md) for the renderers.
+
 **Data flow.**
-1. `main.run()` parses the text once for instant feedback, then starts a fresh worker for the shape. The previous worker is terminated, so there is never more than one shape.
+1. `run()` (`ui/realize.js`) parses the text once for instant feedback, then starts a fresh worker for the shape. The previous worker is terminated, so there is never more than one shape.
 2. The worker `build`s the polyhedron (seed → operators, relaxing canonically between operators), keeps those positions for "As built", and posts `mesh` (faces as flat arrays, tags, census) and then `symmetry` (group name, order, face orbits).
 3. The worker replays the **chain** of steps (`st.steps`) through a `Session` (`pipeline.js`): an optional init (`random` with its seed, `spectral` with its index and matrix; `built` is the empty chain), then optimizers and shakes, each a `Realization` from wherever the previous one left the vertices, posting `start`, `pos` about every 40 ms, and `done` per step. It keeps the state (positions, and whether the symmetry is kept) after every step.
 4. An optimizer button sends `run` (or `stop`, when it is the running one). The worker checks for new requests between frames: the running step stops there and reports its round count, and the new one starts from the current positions. Clicking a step in the Steps list sends `goto`: the worker restores the state after it, and the page drops the later steps.
@@ -110,7 +145,7 @@ vendor/                   three.module.min.js (r170), RoomEnvironment.js, addons
 - **Operator geometry.** Each operator recentres the shape and scales it so the edge midpoints lie at mean distance 1 (the midsphere for canonical input). New vertices: points at 1/3 along edges (t, g, p), face centroids (g), reciprocals of face centroids `c/|c|²` (d, j; exact for canonical input), the kis apex lifted 0.3 × the face's mean radius, chamfer corners 1/3 of the way to the face centroid.
 - **Composite operators** expand at parse time: `e=aa o=jj b=ta m=kj n=kd z=dk s=dg`. `tₙ` and `kₙ` act only on vertices or faces of degree n.
 - **Size cap**: 120,000 edges, estimated before building from the `grow` formulas in `OPS`.
-- **URL hash** holds the whole state: `n` notation; `m` the chain, for example `random:83121,affine/w,shake:5120,regular:0.8/wa@340,mix:regular=1+flat=0.5+pt=0.25/w` (an init: `random:seed`, `spectral:3`, `spectral:3:laplacian`, or nothing; then steps with a parameter after a colon: regularity, pointedness, shake seed, mix weights; switches after a slash: `w` whiten, `a` symmetry not kept, old `c o n` adjustments still replayed; the round a step was stopped at after `@`; `built` for none; old single modes `faces`, `planar`, `raw` still read); then `st` style, `mat`, `ao`, `aos`, `c` colouring, `pal`, `pc` custom colours, `h`, `ch`, `e`, `ln` edge type, `ed` thinner with depth, `hid` hidden lines, `ink`, the scene `or gr lift el az li bg`, `fov`, `spin`. Values equal to the default are omitted. **Favourite links in [catalogue.md](catalogue.md) use this format. The page is in development (owner, 2026-10-23): old links must still give the same *shape* (notation and chain: `n`, `m`), but their look may change freely; do not keep compatibility code for appearance keys.**
+- **URL hash** holds the whole state: `n` notation; `m` the chain, for example `random:83121,affine/w,shake:5120,regular:0.8/wa@340,mix:regular=1+flat=0.5+pt=0.25/w` (an init: `random:seed`, `spectral:3`, `spectral:3:laplacian`, or nothing; then steps with a parameter after a colon: regularity, pointedness, shake seed, mix weights; switches after a slash: `w` whiten, `a` symmetry not kept, old `c o n` adjustments still replayed; the round a step was stopped at after `@`; `built` for none; old single modes `faces`, `planar`, `raw` still read); then the look and the scene, with the keys in `KEYS` (`ui/state.js`; [ui.md](ui.md#url-keys) explains them): `b` body, `mat` material, `c` colouring, `pal`, `pc` custom colours, `tn` tone, `e` edges, `ln`, `ink`, `bg`, `gr`, `li`, `fov`, `dof`, `fo` focus and so on. Values equal to the default are omitted. **Favourite links in [catalogue.md](catalogue.md) use this format. The page is in development (owner, 2026-10-23): old links must still give the same *shape* (notation and chain: `n`, `m`), but their look may change freely; do not keep compatibility code for appearance keys.**
 
 ## Code style
 
@@ -128,7 +163,13 @@ Match the surrounding code: comments explain *why*, in full sentences; British s
   - `node tests/optimizers.mjs`: whitening, `shapeDistance`, Stellate, mix = regularity blend, equal edges, shake and the symmetry, pruning a chain.
   - `node tests/spectral.mjs [-v] [strings…]`: the eigensolver, the spectral starts, star faces reaching the uniform star polyhedra; with strings, lists their starts.
   - `node tests/planes.mjs [--start raw|canonical] [strings…]`: the readability loss on its own ([realization/readable.md](realization/readable.md)).
-  - `node tests/screenshot.mjs <url> <out.png> [waitMs] [js…]`: headless Chrome over CDP (SwiftShader, so slow on big shapes). Do not path-trace on the GPU headless without asking the owner: the GPU drives their desktop, which freezes. Run one at a time (they share a debug port). Prints console errors and the values of the given JS expressions; `sleep:ms` waits. Use it to look at renders.
+  - `node tests/echo.mjs <dir> <list> [size]`: renders echoes for a list of links (`tests/echoes.txt`); `replay` reruns the last step live.
+  - `node tests/poster.mjs <dir> <list>`: makes posters (poster.html) for a list of hashes, SVG and PNG each.
+  - `node tests/screenshot.mjs <url> <out.png> [waitMs] [js…]`: headless Chrome over CDP. Prints console errors and the values of the given JS expressions; `sleep:ms` waits. Use it to look at renders. Do not path-trace on the GPU headless on the owner's desktop without asking: the GPU drives their desktop, which freezes (a separate machine is fine).
+- The browser tests need Chrome or Chromium: `CHROME` names it (default `google-chrome`), and `CHROME_FLAGS` replaces the default flags, which use SwiftShader (software WebGL, slow on big shapes). On a machine with a GPU and no display: `CHROME_FLAGS="--no-sandbox --use-gl=angle --use-angle=gl-egl --ignore-gpu-blocklist"`. `U` overrides the page's address. `tests/chrome.mjs` holds the shared launcher (each run gets its own debugging port).
+  - `node tests/shots.mjs <dir> [list]`: renders every `name  #link` line of `tests/shots.txt` (every preset, and some other settings) to `<dir>/name.png`, once the page has settled. Before and after a change to the renderers: `python3 tests/compare.py <before> <after>` lists, per picture, the largest and mean difference and how many pixels moved. The glowing and soft renders vary a little between runs.
+  - `node tests/grain.mjs`: the paper grain must have no direction: correlation along 36 directions and shifts of 1–20 cells, at three picture sizes (R23). Uses `tests/pages/grain.html`.
+  - `node tests/blender.mjs <dir> [list] [size] [samples]`: saves the Blender scene for every link, as the Save Blender scene button does; render each with `blender -b --python <dir>/name.py -- --render <dir>/name.png` (Blender 4.2 LTS is tested) and compare with the shots (R26).
 - `tests/lib.mjs` has the shared helpers: a seeded random generator, the random-string generator, `census`, `metrics` (now with `selfX`), `balance`.
 
 ## Decisions and their reasons

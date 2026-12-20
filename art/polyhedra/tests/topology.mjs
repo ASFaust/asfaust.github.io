@@ -1,10 +1,10 @@
 // Every seed and operator gives a valid polyhedron with the right faces.
 // node tests/topology.mjs
 
-import { parse, estimate } from '../js/notation.js';
-import { seed } from '../js/seeds.js';
-import { OPS } from '../js/operators.js';
-import { check } from '../js/mesh.js';
+import { parse, estimate } from '../js/graph/notation.js';
+import { seed } from '../js/graph/seeds.js';
+import { OPS } from '../js/graph/operators.js';
+import { check } from '../js/graph/mesh.js';
 import { census, randomStrings, expect, finish } from './lib.mjs';
 
 // build without any relaxation: topology only

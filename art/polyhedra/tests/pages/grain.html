@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<!-- For tests/grain.mjs: draws the paper grain alone, at full strength over white, at a given
+     size; ?glsl=URL swaps in another fragment shader to compare (it must declare uGrain and
+     uHeight). window.grain(size) resolves to the picture's grey values. -->
+<html><head><meta charset="utf-8">
+<script type="importmap">{ "imports": { "three": "../../vendor/three.module.min.js" } }</script>
+</head><body>
+<script type="module">
+import * as THREE from '../../vendor/three.module.min.js';
+import { Grain } from '../../js/render/grain.js';
+const canvas = document.createElement('canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+const g = new Grain();
+const alt = new URLSearchParams(location.search).get('glsl');
+if (alt) { g.material.fragmentShader = await (await fetch(alt)).text(); g.material.needsUpdate = true; }
+window.grain = size => {
+  renderer.setSize(size, size, false);
+  renderer.setClearColor(0xffffff, 1);
+  renderer.clear();
+  g.draw(renderer, 1);
+  const gl = renderer.getContext(), px = new Uint8Array(4 * size * size);
+  gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const out = new Float32Array(size * size);
+  for (let i = 0; i < out.length; i++) out[i] = px[4 * i];
+  return out;
+};
+window.canvas = canvas;
+window.ready = true;
+</script></body></html>
