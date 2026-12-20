@@ -7,7 +7,7 @@
 
 import * as THREE from '../../vendor/three.module.min.js';
 
-export const BLENDS = ['over', 'add', 'lighten', 'darken', 'average', 'difference'];
+export const BLENDS = ['over', 'add', 'lighten', 'darken', 'average', 'difference', 'ink'];
 export const MASKS = ['none', 'inside', 'outside'];
 
 const VERTEX = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -37,6 +37,14 @@ void main() {
   else if (uBlend == 3) r = vec4(uFirst ? fo : min(acc.rgb, fo), 1.0);
   else if (uBlend == 4) r = vec4(acc.rgb + fo / uN, 1.0);
   else if (uBlend == 5) r = vec4(acc.rgb + (uFirst ? vec3(0.0) : abs(fo - po)), max(acc.a, f.a));
+  else if (uBlend == 6) {
+    // ink: how much dark the frame lays down, absorbed per channel; with colour over time the
+    // ink absorbs the tint's complement, so it shows in the tint
+    vec4 raw = texture2D(tFrame, vUv);
+    float ink = raw.a * (1.0 - lum(raw.rgb / max(raw.a, 1e-4)));
+    vec3 absorb = mix(vec3(1.0), vec3(1.0) - 0.85 * uTint / max(max(uTint.r, max(uTint.g, uTint.b)), 1e-4), uTintAmount);
+    r = vec4(acc.rgb + ink * absorb, max(acc.a, raw.a));
+  }
   gl_FragColor = r;
 }`;
 
@@ -57,6 +65,9 @@ void main() {
   else if (uBlend == 1) c = uBg + acc.rgb * uExposure;
   // light grounds: the changes darken it (as ink), dark ones: they light it
   else if (uBlend == 5) c = lum(uBg) > 0.5 ? uBg - acc.rgb * uExposure : uBg + acc.rgb * uExposure;
+  // layers of ink: the paper dimmed by exp(-density), so it darkens ever more slowly, never past
+  // black
+  else if (uBlend == 6) c = uBg * exp(-3.0 * acc.rgb * uExposure);
   else c = acc.rgb;
   if (uMask == 1) c = mix(uBg, c, last.a);
   if (uMask == 2) c = mix(uBg, c, 1.0 - last.a);
@@ -167,9 +178,9 @@ export async function echo(v, { size, count, frame, blend = 'over', opacity = 0.
     }
     finish.uniforms.tAcc.value = acc.texture;
     finish.uniforms.tLast.value = cur;
-    // Add and difference expose themselves: the brightest of what built up (the 99.5th percentile)
+    // Add, difference and ink expose themselves: the brightest of what built up (the 99.5th percentile)
     // is full strength, times gain, whatever the number of frames
-    if (blend === 'add' || blend === 'difference') finish.uniforms.uExposure.value = gain / Math.max(1e-4, brightest(r, acc, camera));
+    if (blend === 'add' || blend === 'difference' || blend === 'ink') finish.uniforms.uExposure.value = gain / Math.max(1e-4, brightest(r, acc, camera));
     // The picture is made off screen and read back in strips: the canvas itself proved unreliable
     // to read here (toBlob sometimes got an empty buffer, tested 2026-12-19, Chromium 131).
     const out = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false });
