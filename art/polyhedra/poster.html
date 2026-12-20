@@ -37,10 +37,11 @@
           <option value="table">Table: seeds × operators</option>
           <option value="spectral">Spectral starts of one shape</option>
           <option value="morph">Morph: a shape cut down to its dual</option>
+          <option value="knot">Knot: a shape round a knot, turning into its dual, as an echo</option>
         </select>
       </div>
 
-      <div class="param" data-kind="graph morph">
+      <div class="param" data-kind="graph morph knot">
         <label for="q-seed"><span>Seed</span></label>
         <small>a seed or any notation, as on the main page (C, D, T, P5, aC …)</small>
         <input type="text" id="q-seed" spellcheck="false">
@@ -86,6 +87,26 @@
         <label for="q-frames"><span>Frames</span><span id="w-frames"></span></label>
         <small>9 and 17 land on the truncation, ambo and the dual exactly</small>
         <input type="range" id="q-frames" min="3" max="25" step="1">
+      </div>
+
+      <div class="param" data-kind="knot">
+        <label for="q-kframes"><span>Frames</span><span id="w-kframes"></span></label>
+        <small>shapes round the loop</small>
+        <input type="range" id="q-kframes" min="8" max="240" step="1">
+        <label for="q-kp"><span>Knot p</span><span id="w-kp"></span></label>
+        <input type="range" id="q-kp" min="1" max="7" step="1">
+        <label for="q-kq"><span>Knot q</span><span id="w-kq"></span></label>
+        <small>the (p, q) torus knot: (2, 3) the trefoil, (2, 5) the cinquefoil, (3, 4), (3, 5) …; p and q without a common factor</small>
+        <input type="range" id="q-kq" min="1" max="9" step="1">
+        <label for="q-cycles"><span>To the dual and back</span><span id="w-cycles"></span></label>
+        <input type="range" id="q-cycles" min="0" max="8" step="1">
+        <label for="q-spin"><span>Turns</span><span id="w-spin"></span></label>
+        <input type="range" id="q-spin" min="0" max="6" step="1">
+        <label for="q-opacity"><span>Opacity</span><span id="w-opacity"></span></label>
+        <input type="range" id="q-opacity" min="0.05" max="1" step="0.01">
+        <label for="q-scale"><span>Knot size</span><span id="w-scale"></span></label>
+        <small>in the shape's radius; smaller, the shapes overlap more</small>
+        <input type="range" id="q-scale" min="0.4" max="3" step="0.05">
       </div>
 
       <h4 class="group">Look</h4>

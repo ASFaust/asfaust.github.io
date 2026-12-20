@@ -8,6 +8,7 @@ import { linearOf } from '../render/palettes.js';
 import { readHash, sanitize } from '../ui/state.js';
 import { viewerOptions, paletteOf, STAGES } from '../ui/options.js';
 import { plan, arrange, svg, page, NAMES } from './layout.js';
+import { knotEcho } from './knot.js';
 
 const $ = id => document.getElementById(id);
 
@@ -17,12 +18,13 @@ const KINDS = {
   duals: { shapes: 'T C D tT tC tO tD tI aC aD', title: 'Duals', subtitle: 'each polyhedron and its dual: faces become vertices, vertices faces' },
   table: { seeds: 'T C D', ops: '- d a t k e s', title: 'Conway polyhedron operators', subtitle: 'the Platonic solids under the operators' },
   spectral: { shape: 'tkD', count: 12, after: '', matrix: 'adjacency', title: 'Spectral starts', subtitle: 'the {shape}, placed by the eigenvectors of its adjacency matrix' },
+  knot: { seed: 'T', frames: 120, p: 2, q: 3, cycles: 3, spin: 1, opacity: 0.85, scale: 3, title: 'The {seed} and its dual', subtitle: 'cut down to its dual and back, three times round a trefoil knot' },
   morph: { seed: 'C', frames: 9, title: 'From the {seed} to the {dual}', subtitle: 'cut by the dual’s planes, deeper and deeper' },
 };
 const COMMON = { kind: 'graph', paper: 'A2', landscape: false, theme: 'paper', cell: 768, rt: false, look: '', footer: '' };
 // the URL keys: short, as on the main page
-const KEYS = { kind: 'k', seed: 's', ops: 'o', depth: 'd', layout: 'l', dualLinks: 'dl', shapes: 'sh', seeds: 'ss', shape: 'p', count: 'n', after: 'af', matrix: 'mx', frames: 'f', paper: 'pa', landscape: 'ls', theme: 'th', cell: 'c', rt: 'rt', look: 'lk', title: 't', subtitle: 'st', footer: 'ft' };
-const BOOL = ['dualLinks', 'landscape', 'rt'], NUMS = ['depth', 'count', 'frames', 'cell'];
+const KEYS = { kind: 'k', seed: 's', ops: 'o', depth: 'd', layout: 'l', dualLinks: 'dl', shapes: 'sh', seeds: 'ss', shape: 'p', count: 'n', after: 'af', matrix: 'mx', frames: 'f', p: 'kp', q: 'kq', cycles: 'cy', spin: 'sp', opacity: 'op', scale: 'ks', paper: 'pa', landscape: 'ls', theme: 'th', cell: 'c', rt: 'rt', look: 'lk', title: 't', subtitle: 'st', footer: 'ft' };
+const BOOL = ['dualLinks', 'landscape', 'rt'], NUMS = ['depth', 'count', 'frames', 'cell', 'p', 'q', 'cycles', 'spin', 'opacity', 'scale'];
 
 let P = read();
 
@@ -51,7 +53,8 @@ function write() {
 // ---------- controls ----------
 
 const TEXTS = [['q-seed', 'seed'], ['q-ops', 'ops'], ['q-shapes', 'shapes'], ['q-seeds', 'seeds'], ['q-shape', 'shape'], ['q-after', 'after'], ['q-look', 'look'], ['q-title', 'title'], ['q-subtitle', 'subtitle'], ['q-footer', 'footer']];
-const RANGES = [['q-depth', 'depth', v => v], ['q-count', 'count', v => v], ['q-frames', 'frames', v => v], ['q-cell', 'cell', v => v + ' px']];
+const RANGES = [['q-depth', 'depth', v => v], ['q-count', 'count', v => v], ['q-frames', 'frames', v => v], ['q-cell', 'cell', v => v + ' px'],
+  ['q-kframes', 'frames', v => v], ['q-kp', 'p', v => v], ['q-kq', 'q', v => v], ['q-cycles', 'cycles', v => v], ['q-spin', 'spin', v => v], ['q-opacity', 'opacity', v => v.toFixed(2)], ['q-scale', 'scale', v => v.toFixed(2)]];
 const SEGS = [['q-layout', 'layout'], ['q-theme', 'theme'], ['q-paper', 'paper']];
 const CHECKS = [['q-duallinks', 'dualLinks'], ['q-landscape', 'landscape'], ['q-rt', 'rt']];
 
@@ -150,8 +153,21 @@ async function make() {
     const pg = page(p), poster = arrange(p, built, pg);
     // a picture per shape on the poster (merged shapes once)
     const images = new Map();
+    if (p.kind === 'knot') {
+      // one echo of all the frames, at the picture's size on paper (at most 4096 pixels)
+      viewer ||= new Viewer($('q-canvas'));
+      const frames = cells.map(c => built.cells.get(c.key)).filter(Boolean);
+      const first = frames[0];
+      viewer.setMesh({ ...first.mesh, pos: first.pos });
+      viewer.set(viewerOptions({ ...s, orient: 'free' }, { palette: [[0.8, 0.8, 0.8]], background: P.theme }));
+      const palette = v => paletteOf(s, v.classes()).map(linearOf);
+      const size = Math.min(4096, Math.round(poster.nodes[0].size));
+      const blob = await knotEcho(viewer, frames, p, { size, background: STAGES[P.theme] || STAGES.paper, palette, onProgress: k => note(`Echo: frame ${k} of ${frames.length}`) });
+      images.set('knot', await new Promise(res => { const f = new FileReader(); f.onload = () => res(f.result); f.readAsDataURL(blob); }));
+    }
     let i = 0;
     for (const n of poster.nodes) {
+      if (images.has(n.key)) continue;
       note(`Drawing ${++i} of ${poster.nodes.length}${P.rt ? ' (path-traced)' : ''}…`);
       images.set(n.key, await draw(built.cells.get(n.key), s));
     }

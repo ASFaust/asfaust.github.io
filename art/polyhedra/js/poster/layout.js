@@ -40,7 +40,16 @@ export function plan(p) {
   if (p.kind === 'table') return p.seeds.flatMap(s => p.ops.map(o => ({ key: o + s, text: o + s })));
   if (p.kind === 'spectral') return Array.from({ length: p.count }, (_, i) => ({ key: 'spectral' + (i + 1), text: p.shape, chain: [`spectral:${i + 1}${p.matrix && p.matrix !== 'adjacency' ? ':' + p.matrix : ''}`, p.after].filter(Boolean).join(',') }));
   if (p.kind === 'morph') return Array.from({ length: p.frames }, (_, i) => ({ key: 'm' + i, text: p.seed, morph: i / (p.frames - 1) }));
+  // the knot's frames: the morph goes to the dual and back, cycles times round the loop
+  if (p.kind === 'knot') return Array.from({ length: p.frames }, (_, i) => ({ key: 'k' + i, text: p.seed, morph: knotMorph(p, i) }));
   return [];
+}
+
+// how far the knot's i-th frame is cut towards the dual: a triangle wave, 0 at the start, 1 (the
+// dual) half way through each cycle, so the loop closes on the shape it started with
+export function knotMorph(p, i) {
+  const u = (i / p.frames * p.cycles) % 1;
+  return Math.round((u < 0.5 ? 2 * u : 2 - 2 * u) * 1e4) / 1e4;
 }
 
 // ---------- arrangements ----------
@@ -237,6 +246,13 @@ export function arrange(p, built, pg) {
     });
     const cells = grid(kept.length, area);
     kept.forEach(({ c, i }, j) => out.nodes.push({ key: c.key, x: cells[j].x, y: cells[j].y, size: cells[j].size, label: String(i + 1), sub: '' }));
+    return out;
+  }
+
+  if (p.kind === 'knot') {
+    // one picture, as large as the page allows
+    const size = Math.min(area.x1 - area.x0, (area.y1 - area.y0) * 0.95);
+    out.nodes.push({ key: 'knot', x: (area.x0 + area.x1) / 2, y: (area.y0 + area.y1) / 2, size, label: '', sub: '' });
     return out;
   }
 

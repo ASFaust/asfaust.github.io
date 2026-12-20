@@ -88,6 +88,9 @@ export class Viewer {
     };
     this.faceOrbit = null;
     this.zoom = 1;
+    // how far past the unit sphere things are drawn (an echo along a path in depth): the camera's
+    // near and far planes make room
+    this.reach = 0;
     this.mesh = null;
     this.meanEdge = 0;
     this.spinVel = null;   // [axis, radians per ms] left over from a drag
@@ -488,7 +491,7 @@ export class Viewer {
     c.lookAt(this.target);
     // the floor reaches far past the shape, and comes close below the camera
     const on = o.ground !== 'none';
-    c.near = on ? 0.05 : Math.max(0.01, d - 3); c.far = on ? d + 80 : d + 3;
+    c.near = on ? 0.05 : Math.max(0.01, d - 3 - this.reach); c.far = on ? d + 80 : d + 3 + this.reach;
     this.scene.fog = o.ground === 'floor' ? new THREE.Fog(o.stage, d + 2, d + 25) : null;
     c.updateProjectionMatrix();
   }
