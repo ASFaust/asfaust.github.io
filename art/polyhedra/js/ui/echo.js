@@ -15,7 +15,7 @@ import { download } from '../render/export.js';
 const $ = id => document.getElementById(id);
 const DEG = Math.PI / 180;
 const MAX_RECORDED = 4000;
-const PREVIEW = 720;
+const PREVIEW = matchMedia('(pointer: coarse) and (max-width: 900px)').matches ? 480 : 720;
 
 // ---------- recording ----------
 
@@ -102,7 +102,10 @@ function duoAt(t) {
 
 // renders the echo at size (also for tests/echo.mjs); null when there is nothing to echo
 export async function render(size) {
-  const s = st, count = s.echoFrames;
+  // phones and other small touch screens: at most 300 frames (the ink blend sets its own exposure,
+  // so fewer frames only make it a little coarser)
+  const small = matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
+  const s = st, count = small ? Math.min(s.echoFrames, 300) : s.echoFrames;
   const run = s.echoSource === 'run';
   if (run && recorded.length < 2) { showRecording(); return null; }
   const idx = run ? pick(count, s.echoSpacing) : null;

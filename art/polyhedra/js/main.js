@@ -98,6 +98,19 @@ function load(state) {
   $('p-notation').value = st.text;
   run();
 }
+// Echo presets: the settings that worked, put over the link (the shape and its chain are kept)
+const PRESETS = {
+  ink: 'b=lines&e=0.06&ink=dark&bg=paper&xs=run&xn=1000&xb=ink&xw=0.05&xwc=2&xl=1&xt=1&xh=40&xr=200&xa=0.8&xduo=&xrv=0&xshr=1',
+  stickers: 'b=&bg=&c=single&tn=ffffff&e=0.3&ink=dark&xs=run&xn=8&xb=over&xo=1&xl=0&xt=1&xa=1&xduo=0b2a8f-b8380c&xrv=1&xshr=0.7&xw=1',
+};
+$('echo-presets').addEventListener('click', e => {
+  const b = e.target.closest('button[data-preset]');
+  if (!b) return;
+  const h = new URLSearchParams(location.hash.slice(1));
+  for (const [k, v] of new URLSearchParams(PRESETS[b.dataset.preset])) { if (v === '') h.delete(k); else h.set(k, v); }
+  history.replaceState(null, '', '#' + h.toString().replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%2F/g, '/'));
+  load(readHash());
+});
 // an example from the menu is opened like its link
 $('p-example').addEventListener('change', () => {
   const link = $('p-example').value;
