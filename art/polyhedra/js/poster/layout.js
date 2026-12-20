@@ -299,6 +299,8 @@ export function svg(p, pg, poster, images, theme) {
   const serif = "'Source Serif 4', 'Source Serif Pro', Georgia, 'Times New Roman', serif";
   const sans = "'Source Sans 3', 'Source Sans Pro', 'Helvetica Neue', Arial, sans-serif";
   const at = key => poster.nodes.find(n => n.key === key || n.id === key);
+  // a halo of the paper's colour round the labels, so a line passing behind does not cross them
+  const halo = f => ` stroke="${theme.bg}" stroke-width="${(f * 0.3).toFixed(1)}" stroke-linejoin="round" paint-order="stroke"`;
   labelHeight = n => (n.label ? labelFont(n, s) * (n.sub ? 2.4 : 1.4) : 0);
   const parts = [];
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${pg.mmW}mm" height="${pg.mmH}mm" viewBox="0 0 ${W} ${H}">`);
@@ -306,7 +308,16 @@ export function svg(p, pg, poster, images, theme) {
   parts.push(`<rect width="${W}" height="${H}" fill="${theme.bg}"/>`);
   if (p.title) parts.push(`<text x="${W / 2}" y="${H * 0.075}" text-anchor="middle" font-family="${serif}" font-size="${s * 0.048}" fill="${theme.ink}" letter-spacing="${s * 0.001}">${esc(fill(p.title, p, poster.fields))}</text>`);
   if (p.subtitle) parts.push(`<text x="${W / 2}" y="${H * 0.075 + s * 0.04}" text-anchor="middle" font-family="${sans}" font-size="${s * 0.017}" fill="${theme.soft}">${esc(fill(p.subtitle, p, poster.fields))}</text>`);
-  // links first, under the shapes
+  // What links must keep off: every picture (a circle) and every label (a box). A link picks the
+  // bend whose curve passes through the fewest of them, and its operator's circle the place on
+  // the curve clear of them and of the other circles.
+  const boxes = poster.nodes.flatMap(n => {
+    const f = labelFont(n, s), top = n.y + n.size * 0.5, wl = Math.max(String(n.label).length * f * 0.55, String(n.sub || '').length * f * 0.62 * 0.52);
+    return [{ n, cx: n.x, cy: n.y, r: n.size * 0.46 }, ...(n.label ? [{ n, x0: n.x - wl / 2, x1: n.x + wl / 2, y0: top, y1: top + labelHeight(n) }] : [])];
+  });
+  const inside = (x, y, pad, skip) => boxes.some(o => !skip.includes(o.n) && (o.r !== undefined ? Math.hypot(x - o.cx, y - o.cy) < o.r + pad : x > o.x0 - pad && x < o.x1 + pad && y > o.y0 - pad && y < o.y1 + pad));
+  const quad = (x1, y1, mx, my, x2, y2, t) => [(1 - t) ** 2 * x1 + 2 * t * (1 - t) * mx + t * t * x2, (1 - t) ** 2 * y1 + 2 * t * (1 - t) * my + t * t * y2];
+  const circles = [], opR = s * 0.012;
   for (const l of poster.links) {
     const a = at(l.from), b = at(l.to);
     if (!a || !b) continue;
@@ -315,35 +326,46 @@ export function svg(p, pg, poster, images, theme) {
     const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
     const ra = l.straight ? a.size * 0.55 : a.size * 0.5, rb = l.straight ? b.size * 0.55 : b.size * 0.5;
     if (len < ra + rb + 4) continue;
-    // straight down a level; others bow out to one side, so the two directions do not overlap;
-    // one that would cross another shape bends round it, away from it
-    let bend = l.straight ? 0 : Math.abs(uy) > 0.85 && dy > 0 ? 0.04 : Math.abs(uy) < 0.2 ? 0.3 : 0.16;
-    for (const n of poster.nodes) {
-      if (n === a || n === b) continue;
-      const t = ((n.x - ax) * ux + (n.y - ay) * uy) / len;
-      if (t < 0.05 || t > 0.95) continue;
-      const side = (n.x - ax) * -uy + (n.y - ay) * ux;
-      if (Math.abs(side) < n.size * 0.6) { bend = side > 0 ? -Math.max(0.22, Math.abs(bend)) : Math.max(0.22, Math.abs(bend)); break; }
-    }
     const x1 = ax + ux * ra, y1 = ay + uy * ra, x2 = bx - ux * rb, y2 = by - uy * rb;
-    const mx = (x1 + x2) / 2 - uy * len * bend, my = (y1 + y2) / 2 + ux * len * bend;
+    // straight down a level; others bow out to one side, so the two directions do not overlap
+    const base = l.straight ? 0 : Math.abs(uy) > 0.85 && dy > 0 ? 0.04 : Math.abs(uy) < 0.2 ? 0.3 : 0.16;
+    const ctrl = bend => [(x1 + x2) / 2 - uy * len * bend, (y1 + y2) / 2 + ux * len * bend];
+    let best = { bend: base, cost: Infinity };
+    for (const bend of l.straight ? [0] : [base, -base, 0.1, -0.1, 0.22, -0.22, 0.32, -0.32, 0.45, -0.45]) {
+      const [mx, my] = ctrl(bend);
+      let cost = 0;
+      for (let k = 1; k < 24; k++) { const [x, y] = quad(x1, y1, mx, my, x2, y2, k / 24); if (inside(x, y, s * 0.004, [a, b])) cost++; }
+      cost += Math.abs(bend - base) * 2;
+      if (cost < best.cost) best = { bend, cost };
+    }
+    const [mx, my] = ctrl(best.bend);
     const w = s * (l.quiet ? 0.0012 : 0.0016);
     const dash = l.dashed ? ` stroke-dasharray="${s * 0.006} ${s * 0.005}"` : '';
     const heads = l.dashed ? '' : (l.both ? ' marker-start="url(#head)" marker-end="url(#head)"' : ' marker-end="url(#head)"');
     parts.push(`<path d="M${x1.toFixed(1)},${y1.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}" fill="none" stroke="${theme.soft}" stroke-width="${w.toFixed(1)}"${dash}${heads}/>`);
     if (l.op) {
-      // the operator's letter on the curve's middle (a quadratic's point at ½)
-      const lx = 0.25 * x1 + 0.5 * mx + 0.25 * x2, ly = 0.25 * y1 + 0.5 * my + 0.25 * y2, r = s * 0.012;
-      parts.push(`<circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="${r.toFixed(1)}" fill="${theme.bg}" stroke="${theme.soft}" stroke-width="${(w * 0.8).toFixed(1)}"/>`);
-      parts.push(`<text x="${lx.toFixed(1)}" y="${(ly + r * 0.36).toFixed(1)}" text-anchor="middle" font-family="${serif}" font-style="italic" font-size="${(r * 1.15).toFixed(1)}" fill="${theme.ink}">${esc(l.op)}</text>`);
+      // the operator's letter on the curve, as near its middle as is clear
+      let place = null;
+      for (const t of [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.2, 0.8]) {
+        const [x, y] = quad(x1, y1, mx, my, x2, y2, t);
+        if (inside(x, y, opR, []) || circles.some(c => Math.hypot(c.x - x, c.y - y) < 2.4 * opR)) continue;
+        place = { x, y }; break;
+      }
+      place ||= (([x, y]) => ({ x, y }))(quad(x1, y1, mx, my, x2, y2, 0.5));
+      circles.push({ ...place, op: l.op, w });
     }
+  }
+  // the operators' circles over all the links
+  for (const c of circles) {
+    parts.push(`<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${opR.toFixed(1)}" fill="${theme.bg}" stroke="${theme.soft}" stroke-width="${(c.w * 0.8).toFixed(1)}"/>`);
+    parts.push(`<text x="${c.x.toFixed(1)}" y="${(c.y + opR * 0.36).toFixed(1)}" text-anchor="middle" font-family="${serif}" font-style="italic" font-size="${(opR * 1.15).toFixed(1)}" fill="${theme.ink}">${esc(c.op)}</text>`);
   }
   for (const n of poster.nodes) {
     const img = images.get(n.key);
     if (img) parts.push(`<image x="${(n.x - n.size / 2).toFixed(1)}" y="${(n.y - n.size / 2).toFixed(1)}" width="${n.size.toFixed(1)}" height="${n.size.toFixed(1)}" xlink:href="${img}" href="${img}"/>`);
     const f = labelFont(n, s);
-    if (n.label) parts.push(`<text x="${n.x.toFixed(1)}" y="${(n.y + n.size * 0.5 + f * 1.05).toFixed(1)}" text-anchor="middle" font-family="${serif}" font-size="${f.toFixed(1)}" fill="${theme.ink}">${esc(n.label)}</text>`);
-    if (n.sub) parts.push(`<text x="${n.x.toFixed(1)}" y="${(n.y + n.size * 0.5 + f * 2.1).toFixed(1)}" text-anchor="middle" font-family="${sans}" font-size="${(f * 0.62).toFixed(1)}" fill="${theme.soft}">${esc(n.sub)}</text>`);
+    if (n.label) parts.push(`<text x="${n.x.toFixed(1)}" y="${(n.y + n.size * 0.5 + f * 1.05).toFixed(1)}" text-anchor="middle" font-family="${serif}" font-size="${f.toFixed(1)}" fill="${theme.ink}"${halo(f)}>${esc(n.label)}</text>`);
+    if (n.sub) parts.push(`<text x="${n.x.toFixed(1)}" y="${(n.y + n.size * 0.5 + f * 2.1).toFixed(1)}" text-anchor="middle" font-family="${sans}" font-size="${(f * 0.62).toFixed(1)}" fill="${theme.soft}"${halo(f * 0.62)}>${esc(n.sub)}</text>`);
   }
   for (const m of poster.marks) {
     const f = s * 0.022;

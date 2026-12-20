@@ -62,7 +62,8 @@ function show() {
   $('q-kind').value = P.kind;
   for (const el of document.querySelectorAll('[data-kind]')) el.classList.toggle('hidden', !el.dataset.kind.split(' ').includes(P.kind));
   for (const [id, k] of TEXTS) if (document.activeElement !== $(id)) $(id).value = P[k] ?? '';
-  for (const [id, k, fmt] of RANGES) { $(id).value = P[k] ?? $(id).min; $('w' + id.slice(1)).textContent = fmt(P[k] ?? ''); }
+  // (a kind's own sliders are hidden for the others, which have no value for them)
+  for (const [id, k, fmt] of RANGES) { $(id).value = P[k] ?? $(id).min; $('w' + id.slice(1)).textContent = P[k] === undefined ? '' : fmt(P[k]); }
   for (const [id, k] of SEGS) for (const b of $(id).children) b.setAttribute('aria-checked', b.dataset.v === P[k]);
   for (const [id, k] of CHECKS) $(id).checked = !!P[k];
 }
