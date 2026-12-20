@@ -520,6 +520,11 @@
               <option value="ink">Ink (dark lines on paper, layer on layer)</option>
             </select>
           </div>
+          <div class="param" data-echo="run">
+            <label for="p-echoshrink"><span>Shrink</span><span id="v-echoshrink"></span></label>
+            <small>the last frame drawn this much smaller than the first: the ones behind stick out round the ones in front, like stickers</small>
+            <input type="range" id="p-echoshrink" min="0.2" max="1" step="0.01">
+          </div>
           <div class="param">
             <label class="check"><input type="checkbox" id="p-echorev"> reversed: the end drawn first, the start on top</label>
           </div>

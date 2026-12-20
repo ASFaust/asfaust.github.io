@@ -55,3 +55,12 @@ Frames are rendered by the viewer as usual (fast view, with lines, depth of fiel
 **Fonts.** The SVG names Source Serif and Source Sans, then Georgia and Helvetica. A PNG drawn from it in the browser gets only the fonts installed on the computer; for exact fonts open the SVG in Inkscape or Illustrator (with the fonts installed) and export there, or convert the text to paths.
 
 **Printing.** Ask the print shop for the PNG at its size, no scaling, matte paper for the paper and white backgrounds; dark backgrounds print lighter than on screen, so a dark poster may want *Brightness* or the stage a touch darker. `tests/poster.mjs` makes a list of posters headless (SVG and PNG each).
+
+### Later additions (2026-12-20)
+
+- **Knot**: Path classic / torus / none. None lays every frame in the middle in time order, which with
+  Frames laid = Ink gives the ink of the morph (the cube cut down to the octahedron as one drawing).
+  The Colour ring tints the shapes going round (Hue, Hue range: 360° once round the wheel, less there and back).
+- **Echo, Shrink** (`xshr`): the last frame drawn this much smaller than the first, so with few opaque frames
+  the ones behind stick out round the ones in front, like stickers. Works best reversed (start on top),
+  5–12 frames, 0.55–0.75.

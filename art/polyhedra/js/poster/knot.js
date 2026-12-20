@@ -6,20 +6,23 @@
 
 import * as THREE from 'three';
 import { echo } from '../render/echo.js';
+import { oklchLinear } from '../render/colour.js';
+
+const toDisplay = x => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
 
 // a point of the (p, q) torus knot at angle a, about 3 across; z towards the viewer. The trefoil
 // (2, 3) takes its classic curve instead, rounder lobes and no pinch (the usual picture of it)
-export function knotPoint(p, q, a) {
-  if (p === 2 && q === 3) return [Math.sin(a) + 2 * Math.sin(2 * a), Math.cos(a) - 2 * Math.cos(2 * a), -Math.sin(3 * a)];
+export function knotPoint(p, q, a, curve = 'classic') {
+  if (curve === 'classic' && p === 2 && q === 3) return [Math.sin(a) + 2 * Math.sin(2 * a), Math.cos(a) - 2 * Math.cos(2 * a), -Math.sin(3 * a)];
   const r = 2 + Math.cos(q * a);
   return [r * Math.cos(p * a), r * Math.sin(p * a), -Math.sin(q * a)];
 }
 
 // n points evenly spaced along the knot (by length, not by angle: the curve runs faster in some
 // places), turned in the picture so that a lobe points straight up
-export function knotPoints(p, q, n) {
+export function knotPoints(p, q, n, curve = 'classic') {
   const fine = 4096, pts = [], along = [0];
-  for (let i = 0; i <= fine; i++) pts.push(knotPoint(p, q, 2 * Math.PI * i / fine));
+  for (let i = 0; i <= fine; i++) pts.push(knotPoint(p, q, 2 * Math.PI * i / fine, curve));
   for (let i = 1; i <= fine; i++) along.push(along[i - 1] + Math.hypot(...pts[i].map((v, k) => v - pts[i - 1][k])));
   // the lobe: the point farthest out in the picture
   let tip = 0;
@@ -54,11 +57,21 @@ export function knotPoints(p, q, n) {
 }
 
 // cells: the frames' shapes, from the poster worker; P: the poster's settings. Returns a PNG blob.
+// The colour of frame j of n going round: a hue ring (a range of 360° closes on itself; less goes
+// there and back, so the loop still closes), or for an open path straight from start to end.
+function hueOf(P, j, n) {
+  const u = j / n, t = P.curve === 'none' ? j / Math.max(1, n - 1) : P.range >= 360 ? u : 1 - Math.abs(2 * u - 1);
+  return oklchLinear(0.62, 0.17, P.hue + P.range * t).map(toDisplay);
+}
+
+// P.curve: 'classic' (the trefoil's usual curve), 'torus' or 'none' (every frame in the middle,
+// in time order: the morph alone, as with the ink blend); P.blend: 'over' or 'ink'; P.tint: how
+// much the hue ring colours the shapes (0: their own colours)
 export async function knotEcho(viewer, cells, P, { size, background, palette, onProgress }) {
-  const n = cells.length, k = P.scale;
-  const pts = knotPoints(P.p, P.q, n).map(pt => pt.map(v => v * k));
-  // farthest first
-  const order = pts.map((pt, i) => [pt[2], i]).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
+  const n = cells.length, k = P.scale, still = P.curve === 'none';
+  const pts = still ? cells.map(() => [0, 0, 0]) : knotPoints(P.p, P.q, n, P.curve).map(pt => pt.map(v => v * k));
+  // farthest first (still: in time order)
+  const order = still ? cells.map((_, i) => i) : pts.map((pt, i) => [pt[2], i]).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
   const reach = Math.max(...pts.map(pt => Math.hypot(pt[0], pt[1])));
   const zoom = viewer.zoom, free = viewer.free.clone(), axis = new THREE.Vector3(1, 1, 0.3).normalize();
   viewer.set({ orient: 'free' });
@@ -66,7 +79,8 @@ export async function knotEcho(viewer, cells, P, { size, background, palette, on
   viewer.reach = reach + 2;
   try {
     return await echo(viewer, {
-      size, count: n, blend: 'over', opacity: P.opacity, background,
+      size, count: n, blend: P.blend || 'over', opacity: P.opacity, background, gain: 1,
+      tint: P.tint > 0 ? i => hueOf(P, order[i], n) : null, tintAmount: P.tint, tintMode: 'colour',
       frame: i => {
         const j = order[i], c = cells[j];
         viewer.group.position.set(0, 0, 0);

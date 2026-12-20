@@ -18,13 +18,13 @@ const KINDS = {
   duals: { shapes: 'T C D tT tC tO tD tI aC aD', title: 'Duals', subtitle: 'each polyhedron and its dual: faces become vertices, vertices faces' },
   table: { seeds: 'T C D', ops: '- d a t k e s', title: 'Conway polyhedron operators', subtitle: 'the Platonic solids under the operators' },
   spectral: { shape: 'tkD', count: 12, after: '', matrix: 'adjacency', title: 'Spectral starts', subtitle: 'the {shape}, placed by the eigenvectors of its adjacency matrix' },
-  knot: { seed: 'T', frames: 60, p: 2, q: 3, cycles: 3, spin: 1, opacity: 0.85, scale: 3, title: 'The {seed} and its dual', subtitle: 'cut down to its dual and back, three times round a trefoil knot' },
+  knot: { seed: 'T', frames: 60, p: 2, q: 3, cycles: 3, spin: 1, opacity: 0.85, scale: 3, curve: 'classic', blend: 'over', tint: 0, hue: 250, range: 360, title: 'The {seed} and its dual', subtitle: 'cut down to its dual and back, three times round a trefoil knot' },
   morph: { seed: 'C', frames: 9, title: 'From the {seed} to the {dual}', subtitle: 'cut by the dual’s planes, deeper and deeper' },
 };
 const COMMON = { kind: 'graph', paper: 'A2', landscape: false, theme: 'paper', cell: 768, rt: false, look: '', footer: '' };
 // the URL keys: short, as on the main page
-const KEYS = { kind: 'k', seed: 's', ops: 'o', depth: 'd', layout: 'l', dualLinks: 'dl', shapes: 'sh', seeds: 'ss', shape: 'p', count: 'n', after: 'af', matrix: 'mx', frames: 'f', p: 'kp', q: 'kq', cycles: 'cy', spin: 'sp', opacity: 'op', scale: 'ks', paper: 'pa', landscape: 'ls', theme: 'th', cell: 'c', rt: 'rt', look: 'lk', title: 't', subtitle: 'st', footer: 'ft' };
-const BOOL = ['dualLinks', 'landscape', 'rt'], NUMS = ['depth', 'count', 'frames', 'cell', 'p', 'q', 'cycles', 'spin', 'opacity', 'scale'];
+const KEYS = { kind: 'k', seed: 's', ops: 'o', depth: 'd', layout: 'l', dualLinks: 'dl', shapes: 'sh', seeds: 'ss', shape: 'p', count: 'n', after: 'af', matrix: 'mx', frames: 'f', curve: 'kc', blend: 'kb', tint: 'kt', hue: 'kh', range: 'kr', p: 'kp', q: 'kq', cycles: 'cy', spin: 'sp', opacity: 'op', scale: 'ks', paper: 'pa', landscape: 'ls', theme: 'th', cell: 'c', rt: 'rt', look: 'lk', title: 't', subtitle: 'st', footer: 'ft' };
+const BOOL = ['dualLinks', 'landscape', 'rt'], NUMS = ['depth', 'count', 'frames', 'cell', 'tint', 'hue', 'range', 'p', 'q', 'cycles', 'spin', 'opacity', 'scale'];
 
 let P = read();
 
@@ -54,8 +54,8 @@ function write() {
 
 const TEXTS = [['q-seed', 'seed'], ['q-ops', 'ops'], ['q-shapes', 'shapes'], ['q-seeds', 'seeds'], ['q-shape', 'shape'], ['q-after', 'after'], ['q-look', 'look'], ['q-title', 'title'], ['q-subtitle', 'subtitle'], ['q-footer', 'footer']];
 const RANGES = [['q-depth', 'depth', v => v], ['q-count', 'count', v => v], ['q-frames', 'frames', v => v], ['q-cell', 'cell', v => v + ' px'],
-  ['q-kframes', 'frames', v => v], ['q-kp', 'p', v => v], ['q-kq', 'q', v => v], ['q-cycles', 'cycles', v => v], ['q-spin', 'spin', v => v], ['q-opacity', 'opacity', v => v.toFixed(2)], ['q-scale', 'scale', v => v.toFixed(2)]];
-const SEGS = [['q-layout', 'layout'], ['q-theme', 'theme'], ['q-paper', 'paper']];
+  ['q-kframes', 'frames', v => v], ['q-ktint', 'tint', v => v.toFixed(2)], ['q-khue', 'hue', v => v + '°'], ['q-krange', 'range', v => v + '°'], ['q-kp', 'p', v => v], ['q-kq', 'q', v => v], ['q-cycles', 'cycles', v => v], ['q-spin', 'spin', v => v], ['q-opacity', 'opacity', v => v.toFixed(2)], ['q-scale', 'scale', v => v.toFixed(2)]];
+const SEGS = [['q-kcurve', 'curve'], ['q-kblend', 'blend'], ['q-layout', 'layout'], ['q-theme', 'theme'], ['q-paper', 'paper']];
 const CHECKS = [['q-duallinks', 'dualLinks'], ['q-landscape', 'landscape'], ['q-rt', 'rt']];
 
 function show() {

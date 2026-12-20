@@ -90,6 +90,25 @@
       </div>
 
       <div class="param" data-kind="knot">
+        <label><span>Path</span></label>
+        <div class="seg" id="q-kcurve" role="radiogroup">
+          <button type="button" data-v="classic" title="The trefoil's usual curve (other knots: the torus knot)">Classic</button>
+          <button type="button" data-v="torus" title="The torus knot">Torus</button>
+          <button type="button" data-v="none" title="No path: the frames on top of each other, in time order (the morph alone)">None</button>
+        </div>
+        <label><span>Frames laid</span></label>
+        <div class="seg" id="q-kblend" role="radiogroup">
+          <button type="button" data-v="over" title="Each over the ones behind, at the opacity">Over</button>
+          <button type="button" data-v="ink" title="As layers of ink: for lines on paper">Ink</button>
+        </div>
+        <label for="q-ktint"><span>Colour ring</span><span id="w-ktint"></span></label>
+        <small>how much the colour going round tints the shapes (0: their own colours)</small>
+        <input type="range" id="q-ktint" min="0" max="1" step="0.01">
+        <label for="q-khue"><span>Hue</span><span id="w-khue"></span></label>
+        <input type="range" id="q-khue" min="0" max="359" step="1">
+        <label for="q-krange"><span>Hue range</span><span id="w-krange"></span></label>
+        <small>360°: once round the wheel; less: there and back</small>
+        <input type="range" id="q-krange" min="0" max="360" step="5">
         <label for="q-kframes"><span>Frames</span><span id="w-kframes"></span></label>
         <small>shapes round the loop</small>
         <input type="range" id="q-kframes" min="8" max="240" step="1">

@@ -118,12 +118,15 @@ export async function render(size) {
     return await echo(viewer, {
       size, count,
       frame: i => {
+        // shrinking: each frame drawn a little smaller than the one before, the first the full
+        // size, so the ones behind stick out round the ones in front (stickers)
+        const shrink = s.echoShrink ** (i / Math.max(1, count - 1));
         // reversed, the end is drawn first and the start last (on top); the colours and the
         // weights stay with the time
         if (s.echoReverse) i = count - 1 - i;
         const t = i / Math.max(1, count - 1);
         viewer.group.scale.setScalar(1);
-        if (run) { viewer.setPositions(at(idx[i])); return; }
+        if (run) { viewer.setPositions(at(idx[i])); viewer.group.scale.setScalar(shrink); return; }
         if (s.echoSource === 'turn') {
           const a = s.echoAngle * i / count;
           // in a symmetric view the camera goes round, else the shape turns about the vertical
@@ -177,6 +180,7 @@ const SLIDERS = [
   ['p-echostrength', 'echoStrength', v => v.toFixed(2)],
   ['p-echoangle', 'echoAngle', v => v + '°'],
   // on a log scale, 0.01 to 1
+  ['p-echoshrink', 'echoShrink', v => '× ' + v.toFixed(2)],
   ['p-echofrom', 'echoFrom', v => v.toPrecision(2), p => +(0.01 * 100 ** p).toPrecision(3), v => Math.log(v / 0.01) / Math.log(100)],
   ['p-echocurve', 'echoCurve', v => v.toFixed(2), p => +(0.25 * 16 ** p).toPrecision(3), v => Math.log(v / 0.25) / Math.log(16)],
   ['p-echodist', 'echoDist', v => v.toFixed(2)],

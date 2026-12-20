@@ -48,6 +48,8 @@ export function plan(p) {
 // how far the knot's i-th frame is cut towards the dual: a triangle wave, 0 at the start, 1 (the
 // dual) half way through each cycle, so the loop closes on the shape it started with
 export function knotMorph(p, i) {
+  // no path: once from the shape to its dual (cycles × there and back, the last frame the end)
+  if (p.curve === 'none') { const u = (i / Math.max(1, p.frames - 1) * p.cycles / 2) % 1.000001; return Math.round((u <= 0.5 ? 2 * u : 2 - 2 * u) * 1e4) / 1e4; }
   const u = (i / p.frames * p.cycles) % 1;
   return Math.round((u < 0.5 ? 2 * u : 2 - 2 * u) * 1e4) / 1e4;
 }
