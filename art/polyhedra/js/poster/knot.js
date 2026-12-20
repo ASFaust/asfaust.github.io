@@ -7,17 +7,44 @@
 import * as THREE from 'three';
 import { echo } from '../render/echo.js';
 
-// a point of the (p, q) torus knot at angle a, about 3 across: the trefoil is (2, 3); z towards
-// the viewer
+// a point of the (p, q) torus knot at angle a, about 3 across; z towards the viewer. The trefoil
+// (2, 3) takes its classic curve instead, rounder lobes and no pinch (the usual picture of it)
 export function knotPoint(p, q, a) {
+  if (p === 2 && q === 3) return [Math.sin(a) + 2 * Math.sin(2 * a), Math.cos(a) - 2 * Math.cos(2 * a), -Math.sin(3 * a)];
   const r = 2 + Math.cos(q * a);
   return [r * Math.cos(p * a), r * Math.sin(p * a), -Math.sin(q * a)];
+}
+
+// n points evenly spaced along the knot (by length, not by angle: the curve runs faster in some
+// places), turned in the picture so that a lobe points straight up
+export function knotPoints(p, q, n) {
+  const fine = 4096, pts = [], along = [0];
+  for (let i = 0; i <= fine; i++) pts.push(knotPoint(p, q, 2 * Math.PI * i / fine));
+  for (let i = 1; i <= fine; i++) along.push(along[i - 1] + Math.hypot(...pts[i].map((v, k) => v - pts[i - 1][k])));
+  // the lobe: the point farthest out in the picture
+  let tip = 0;
+  pts.forEach((pt, i) => { if (Math.hypot(pt[0], pt[1]) > Math.hypot(pts[tip][0], pts[tip][1])) tip = i; });
+  const turn = Math.PI / 2 - Math.atan2(pts[tip][1], pts[tip][0]), c = Math.cos(turn), sn = Math.sin(turn);
+  const out = [];
+  for (let i = 0, j = 0; i < n; i++) {
+    const want = along[fine] * i / n;
+    while (along[j + 1] < want) j++;
+    const f = (want - along[j]) / (along[j + 1] - along[j] || 1);
+    const [x, y, z] = pts[j].map((v, k) => v + f * (pts[j + 1][k] - v));
+    out.push([c * x - sn * y, sn * x + c * y, z]);
+  }
+  // centred in the picture by its extent (a lobe up makes it top-heavy round its centre)
+  for (const k of [0, 1]) {
+    const mid = (Math.max(...out.map(pt => pt[k])) + Math.min(...out.map(pt => pt[k]))) / 2;
+    for (const pt of out) pt[k] -= mid;
+  }
+  return out;
 }
 
 // cells: the frames' shapes, from the poster worker; P: the poster's settings. Returns a PNG blob.
 export async function knotEcho(viewer, cells, P, { size, background, palette, onProgress }) {
   const n = cells.length, k = P.scale;
-  const pts = cells.map((_, i) => knotPoint(P.p, P.q, 2 * Math.PI * i / n).map(v => v * k));
+  const pts = knotPoints(P.p, P.q, n).map(pt => pt.map(v => v * k));
   // farthest first
   const order = pts.map((pt, i) => [pt[2], i]).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
   const reach = Math.max(...pts.map(pt => Math.hypot(pt[0], pt[1])));

@@ -23,6 +23,7 @@ A2 at 300 dpi is 4961 × 7016 px (A3 3508 × 4961, A1 7016 × 9933). Posters are
 | C5 | **Dual pairs** | Each shape beside its dual, mirrored round a vertical "d" axis. | Built 2026-12-20: pairs joined by a dashed *d*; a self-dual shape once. |
 | C6 | **Periodic table** | Rows the seeds (T, C, D, I…), columns operators; each cell the operator applied to the seed. | Built 2026-12-20. |
 | C7 | **Same graph, other shapes** | One graph's spectral starts 1–16 in a 4 × 4 grid: identical combinatorics, different geometry. | Built 2026-12-20 (any count, any matrix, steps after each start). |
+| C9 | **Knot** | One shape round a knot (the classic trefoil, or any (p, q) torus knot), cut to its dual and back, turning, as an echo; frames evenly spaced by length, laid farthest first so the crossings are right, a lobe up. | Built 2026-12-20: `js/poster/knot.js`. |
 | C8 | **Morph strip** | Truncation depth from cube through truncated cube and cuboctahedron to truncated octahedron and octahedron, as one row. | Built 2026-12-20: the shape cut by its dual's planes (`js/poster/morph.js`); 9 frames land exactly on X, tX, aX, tdX, dX. |
 
 ### Echo (C2, C3): design

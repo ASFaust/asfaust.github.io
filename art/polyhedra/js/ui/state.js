@@ -32,7 +32,7 @@ export const DEFAULTS = {
   // Echo (posters C2, C3): source, frames, spacing, blend, opacity, gain, colour over time (on,
   // start hue, range in degrees, strength), mask, last on top, turn angle
   echoSource: 'run', echoFrames: 40, echoSpacing: 'change', echoBlend: 'over', echoOpacity: 0.15, echoGain: 1,
-  echoTint: false, echoHue: 20, echoRange: 300, echoStrength: 0.8, echoMask: 'none', echoLast: true, echoAngle: 30,
+  echoTint: false, echoHue: 20, echoRange: 300, echoStrength: 0.8, echoMask: 'none', echoLast: true, echoAngle: 30, echoFrom: 1, echoCurve: 1, echoDuo: '', echoReverse: false,
   echoDist: 2, echoDir: 0, echoScale: 0.2,
 };
 
@@ -47,7 +47,7 @@ export const KEYS = {
   bg: 'bg', grain: 'gn', ground: 'gr', lift: 'lift', light: 'li', inner: 'in', fog: 'fog',
   orient: 'or', elev: 'el', azim: 'az', fov: 'fov', blur: 'dof', focus: 'fo', spin: 'spin',
   echoSource: 'xs', echoFrames: 'xn', echoSpacing: 'xsp', echoBlend: 'xb', echoOpacity: 'xo', echoGain: 'xg',
-  echoTint: 'xt', echoHue: 'xh', echoRange: 'xr', echoStrength: 'xa', echoMask: 'xm', echoLast: 'xl', echoAngle: 'xang',
+  echoTint: 'xt', echoHue: 'xh', echoRange: 'xr', echoStrength: 'xa', echoMask: 'xm', echoLast: 'xl', echoAngle: 'xang', echoFrom: 'xw', echoCurve: 'xwc', echoDuo: 'xduo', echoReverse: 'xrv',
   echoDist: 'xd', echoDir: 'xdir', echoScale: 'xsc',
 };
 
@@ -121,6 +121,11 @@ export function sanitize(s) {
     echoStrength: NUM(s.echoStrength, 0, 1, DEFAULTS.echoStrength),
     echoMask: ONE(s.echoMask, MASKS, DEFAULTS.echoMask),
     echoLast: typeof s.echoLast === 'boolean' ? s.echoLast : DEFAULTS.echoLast,
+    echoFrom: NUM(s.echoFrom, 0.01, 1, DEFAULTS.echoFrom),
+    echoCurve: NUM(s.echoCurve, 0.25, 4, DEFAULTS.echoCurve),
+    // two colours, 'rrggbb-rrggbb': the frames go from the one to the other (empty: the hue ramp)
+    echoDuo: typeof s.echoDuo === 'string' && /^[0-9a-f]{6}-[0-9a-f]{6}$/i.test(s.echoDuo) ? s.echoDuo.toLowerCase() : DEFAULTS.echoDuo,
+    echoReverse: typeof s.echoReverse === 'boolean' ? s.echoReverse : DEFAULTS.echoReverse,
     echoAngle: Math.round(NUM(s.echoAngle, 1, 720, DEFAULTS.echoAngle)),
     echoDist: NUM(s.echoDist, 0.05, 8, DEFAULTS.echoDist),
     echoDir: Math.round(NUM(s.echoDir, 0, 359, DEFAULTS.echoDir)),

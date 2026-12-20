@@ -520,6 +520,19 @@
               <option value="ink">Ink (dark lines on paper, layer on layer)</option>
             </select>
           </div>
+          <div class="param">
+            <label class="check"><input type="checkbox" id="p-echorev"> reversed: the end drawn first, the start on top</label>
+          </div>
+          <div class="param" data-echo="weight">
+            <label for="p-echofrom"><span>Start faint</span><span id="v-echofrom"></span></label>
+            <small>how much the first frame counts against the last (1: all alike); the trail's inside stays lighter and the end shape shows</small>
+            <input type="range" id="p-echofrom" min="0" max="1" step="0.001">
+          </div>
+          <div class="param" data-echo="curve">
+            <label for="p-echocurve"><span>Fade curve</span><span id="v-echocurve"></span></label>
+            <small>1: evenly; above 1 faint for longer, then late to full</small>
+            <input type="range" id="p-echocurve" min="0" max="1" step="0.001">
+          </div>
           <div class="param" data-echo="opacity">
             <label for="p-echoopacity"><span>Opacity</span><span id="v-echoopacity"></span></label>
             <small>of each frame</small>
@@ -546,10 +559,14 @@
             <label><input type="checkbox" id="p-echotint"> <span>Colour over time</span></label>
           </div>
           <div class="param" data-echo="tint">
+            <label class="check"><input type="checkbox" id="p-echoduo"> two colours: from the one to the other</label>
+            <div class="row" data-echo="duo"><input type="color" id="p-echoduo1" value="#0b2a8f"> <span>→</span> <input type="color" id="p-echoduo2" value="#ff8a1e"></div>
+          </div>
+          <div class="param" data-echo="hues">
             <label for="p-echohue"><span>Start hue</span><span id="v-echohue"></span></label>
             <input type="range" id="p-echohue" min="0" max="359" step="1">
           </div>
-          <div class="param" data-echo="tint">
+          <div class="param" data-echo="hues">
             <label for="p-echorange"><span>Hue range</span><span id="v-echorange"></span></label>
             <small>how far round the colour wheel from first frame to last</small>
             <input type="range" id="p-echorange" min="-720" max="720" step="5">

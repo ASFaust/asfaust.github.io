@@ -18,32 +18,35 @@ uniform sampler2D tAcc, tFrame, tPrev;
 uniform int uBlend;
 uniform bool uFirst;
 uniform vec3 uBg, uTint;
-uniform float uOpacity, uGain, uTintAmount, uN;
+uniform float uOpacity, uGain, uTintAmount, uN, uWeight, uTintMode;
 varying vec2 vUv;
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 // the frame's own colour, tinted towards the time's colour at the same lightness
 vec4 tinted(vec4 f) {
   vec3 c = f.rgb / max(f.a, 1e-4);
-  c = mix(c, uTint * lum(c) / max(lum(uTint), 0.05), uTintAmount);
+  // 0: the tint's hue at the frame's brightness; 1 (duotone): the tint's own colour, shaded by
+  // the frame (a white face in full light is the tint itself)
+  vec3 t = uTintMode > 0.5 ? uTint * min(lum(c) * 1.25, 1.0) : uTint * lum(c) / max(lum(uTint), 0.05);
+  c = mix(c, t, uTintAmount);
   return vec4(c * f.a, f.a);
 }
 void main() {
   vec4 acc = texture2D(tAcc, vUv), f = tinted(texture2D(tFrame, vUv)), p = tinted(texture2D(tPrev, vUv));
   vec3 fo = f.rgb + uBg * (1.0 - f.a), po = p.rgb + uBg * (1.0 - p.a);   // over the background
   vec4 r = acc;
-  if (uBlend == 0) r = f * uOpacity + acc * (1.0 - f.a * uOpacity);
-  else if (uBlend == 1) r = vec4(acc.rgb + f.rgb, max(acc.a, f.a));
+  if (uBlend == 0) r = f * (uOpacity * uWeight) + acc * (1.0 - f.a * uOpacity * uWeight);
+  else if (uBlend == 1) r = vec4(acc.rgb + f.rgb * uWeight, max(acc.a, f.a));
   else if (uBlend == 2) r = vec4(uFirst ? fo : max(acc.rgb, fo), 1.0);
   else if (uBlend == 3) r = vec4(uFirst ? fo : min(acc.rgb, fo), 1.0);
   else if (uBlend == 4) r = vec4(acc.rgb + fo / uN, 1.0);
-  else if (uBlend == 5) r = vec4(acc.rgb + (uFirst ? vec3(0.0) : abs(fo - po)), max(acc.a, f.a));
+  else if (uBlend == 5) r = vec4(acc.rgb + (uFirst ? vec3(0.0) : abs(fo - po) * uWeight), max(acc.a, f.a));
   else if (uBlend == 6) {
     // ink: how much dark the frame lays down, absorbed per channel; with colour over time the
     // ink absorbs the tint's complement, so it shows in the tint
     vec4 raw = texture2D(tFrame, vUv);
     float ink = raw.a * (1.0 - lum(raw.rgb / max(raw.a, 1e-4)));
     vec3 absorb = mix(vec3(1.0), vec3(1.0) - 0.85 * uTint / max(max(uTint.r, max(uTint.g, uTint.b)), 1e-4), uTintAmount);
-    r = vec4(acc.rgb + ink * absorb, max(acc.a, raw.a));
+    r = vec4(acc.rgb + ink * absorb * uWeight, max(acc.a, raw.a));
   }
   gl_FragColor = r;
 }`;
@@ -122,9 +125,9 @@ function pass(fragment, uniforms) {
 }
 
 // Draws count frames and returns the echo as a PNG blob. frame(i) sets up the i-th (positions or
-// turn); tint(i) is its colour over time ([r, g, b] display values) or null. The viewer is left
+// turn); weight(i) how much it counts (1: fully; over, add, difference, ink); tint(i) is its colour over time ([r, g, b] display values) or null. The viewer is left
 // as it was.
-export async function echo(v, { size, count, frame, blend = 'over', opacity = 0.2, gain = 0.1, tint = null, tintAmount = 0, mask = 'none', lastOnTop = false, background = '#ffffff', onProgress }) {
+export async function echo(v, { size, count, frame, weight = null, tintMode = 'hue', blend = 'over', opacity = 0.2, gain = 0.1, tint = null, tintAmount = 0, mask = 'none', lastOnTop = false, background = '#ffffff', onProgress }) {
   const r = v.renderer, ratio = r.getPixelRatio(), o = v.opts;
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const target = () => new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
@@ -133,10 +136,12 @@ export async function echo(v, { size, count, frame, blend = 'over', opacity = 0.
   // GPU from the drawing buffer as it is: premultiplied, display values
   const copy = () => new THREE.FramebufferTexture(size, size);
   let cur = copy(), prev = copy();
-  const bg = new THREE.Color(background);   // display values, as the canvas holds
+  // display values, as the canvas holds (a Color made from a hex string holds linear ones)
+  const bg = { r: 0, g: 0, b: 0 };
+  new THREE.Color(background).getRGB(bg, THREE.SRGBColorSpace);
   const fold = pass(FOLD, {
     tAcc: { value: null }, tFrame: { value: null }, tPrev: { value: null }, uBlend: { value: BLENDS.indexOf(blend) }, uFirst: { value: true },
-    uBg: { value: new THREE.Vector3(bg.r, bg.g, bg.b) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uOpacity: { value: opacity }, uGain: { value: gain },
+    uBg: { value: new THREE.Vector3(bg.r, bg.g, bg.b) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uOpacity: { value: opacity }, uGain: { value: gain }, uWeight: { value: 1 }, uTintMode: { value: tintMode === 'colour' ? 1 : 0 },
     uTintAmount: { value: 0 }, uN: { value: count },
   });
   const finish = pass(FINISH, {
@@ -167,6 +172,7 @@ export async function echo(v, { size, count, frame, blend = 'over', opacity = 0.
       fold.uniforms.tFrame.value = cur;
       fold.uniforms.tPrev.value = prev;
       fold.uniforms.uFirst.value = i === 0;
+      fold.uniforms.uWeight.value = weight ? weight(i) : 1;
       fold.uniforms.uTintAmount.value = t ? tintAmount : 0;
       if (t) fold.uniforms.uTint.value.set(...t);
       r.setRenderTarget(next);

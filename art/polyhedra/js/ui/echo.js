@@ -92,6 +92,11 @@ function at(x) {
 // the colour of a time t in [0, 1], as display (sRGB) values
 const toDisplay = x => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
 const hueAt = t => oklchLinear(0.72, 0.16, st.echoHue + st.echoRange * t).map(toDisplay);
+// the duotone's colour at time t: straight from the one to the other, in display values
+function duoAt(t) {
+  const [a, b] = st.echoDuo.split('-').map(h => [0, 2, 4].map(k => parseInt(h.slice(k, k + 2), 16) / 255));
+  return a.map((x, k) => x + (b[k] - x) * t);
+}
 
 // ---------- rendering ----------
 
@@ -101,6 +106,8 @@ export async function render(size) {
   const run = s.echoSource === 'run';
   if (run && recorded.length < 2) { showRecording(); return null; }
   const idx = run ? pick(count, s.echoSpacing) : null;
+  // the time of the i-th frame drawn
+  const time = i => (s.echoReverse ? count - 1 - i : i) / Math.max(1, count - 1);
   const o = viewer.opts, free = viewer.free.clone(), azim = o.azim, zoom = viewer.zoom, symmetric = !!viewer.view();
   // moving and growing need room: the camera backs off so the whole path is in the picture
   if (s.echoSource === 'move') viewer.zoom = zoom * (1 + s.echoDist / 2);
@@ -111,6 +118,9 @@ export async function render(size) {
     return await echo(viewer, {
       size, count,
       frame: i => {
+        // reversed, the end is drawn first and the start last (on top); the colours and the
+        // weights stay with the time
+        if (s.echoReverse) i = count - 1 - i;
         const t = i / Math.max(1, count - 1);
         viewer.group.scale.setScalar(1);
         if (run) { viewer.setPositions(at(idx[i])); return; }
@@ -134,8 +144,11 @@ export async function render(size) {
           viewer.group.scale.setScalar(s.echoScale ** t);
         }
       },
+      // the first frames fainter: from echoFrom of the full weight at the start to all of it at the
+      // end, along t^echoCurve (above 1, faint for longer)
+      weight: s.echoFrom < 1 ? i => s.echoFrom + (1 - s.echoFrom) * (time(i)) ** s.echoCurve : null,
       blend: s.echoBlend, opacity: s.echoOpacity, gain: s.echoGain,
-      tint: s.echoTint ? i => hueAt(i / Math.max(1, count - 1)) : null, tintAmount: s.echoStrength,
+      tint: s.echoTint ? i => (s.echoDuo ? duoAt : hueAt)(time(i)) : null, tintAmount: s.echoStrength, tintMode: s.echoDuo ? 'colour' : 'hue',
       mask: s.echoMask, lastOnTop: s.echoLast, background: stageBackground(),
       onProgress: n => { $('echo-note').textContent = `${n} / ${count} frames`; },
     });
@@ -163,6 +176,9 @@ const SLIDERS = [
   ['p-echorange', 'echoRange', v => v + '°'],
   ['p-echostrength', 'echoStrength', v => v.toFixed(2)],
   ['p-echoangle', 'echoAngle', v => v + '°'],
+  // on a log scale, 0.01 to 1
+  ['p-echofrom', 'echoFrom', v => v.toPrecision(2), p => +(0.01 * 100 ** p).toPrecision(3), v => Math.log(v / 0.01) / Math.log(100)],
+  ['p-echocurve', 'echoCurve', v => v.toFixed(2), p => +(0.25 * 16 ** p).toPrecision(3), v => Math.log(v / 0.25) / Math.log(16)],
   ['p-echodist', 'echoDist', v => v.toFixed(2)],
   ['p-echodir', 'echoDir', v => v + '°'],
   // the end size on a log scale: from 0.02 to 5 times
@@ -175,8 +191,12 @@ const SHOW = {
   move: s => s.echoSource === 'move',
   scale: s => s.echoSource === 'scale',
   opacity: s => s.echoBlend === 'over',
-  gain: s => s.echoBlend === 'add' || s.echoBlend === 'difference',
+  gain: s => ['add', 'difference', 'ink'].includes(s.echoBlend),
+  weight: s => s.echoBlend !== 'lighten' && s.echoBlend !== 'darken' && s.echoBlend !== 'average',
+  curve: s => s.echoFrom < 1 && s.echoBlend !== 'lighten' && s.echoBlend !== 'darken' && s.echoBlend !== 'average',
   tint: s => s.echoTint,
+  duo: s => s.echoTint && !!s.echoDuo,
+  hues: s => s.echoTint && !s.echoDuo,
 };
 
 export function showEcho() {
@@ -190,6 +210,9 @@ export function showEcho() {
   for (const b of $('p-echosource').children) b.setAttribute('aria-checked', b.dataset.v === s.echoSource);
   $('p-echotint').checked = s.echoTint;
   $('p-echolast').checked = s.echoLast;
+  $('p-echorev').checked = s.echoReverse;
+  $('p-echoduo').checked = !!s.echoDuo;
+  if (s.echoDuo) { const [a, b] = s.echoDuo.split('-'); $('p-echoduo1').value = '#' + a; $('p-echoduo2').value = '#' + b; }
   showRecording();
 }
 
@@ -201,6 +224,10 @@ export function bindEcho() {
   $('p-echosource').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { st.echoSource = b.dataset.v; changed(); } });
   $('p-echotint').addEventListener('input', () => { st.echoTint = $('p-echotint').checked; changed(); });
   $('p-echolast').addEventListener('input', () => { st.echoLast = $('p-echolast').checked; changed(); });
+  $('p-echorev').addEventListener('input', () => { st.echoReverse = $('p-echorev').checked; changed(); });
+  // the two colours as one key, 'rrggbb-rrggbb'; off: empty, the hue ramp
+  const duo = () => { st.echoDuo = $('p-echoduo').checked ? $('p-echoduo1').value.slice(1) + '-' + $('p-echoduo2').value.slice(1) : ''; changed(); };
+  for (const id of ['p-echoduo', 'p-echoduo1', 'p-echoduo2']) $(id).addEventListener('input', duo);
   // every round recorded while the panel is open
   const panel = $('echo-panel');
   panel.addEventListener('toggle', () => setFine(panel.open));
