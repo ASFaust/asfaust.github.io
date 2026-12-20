@@ -25,9 +25,21 @@ export function knotPoints(p, q, n) {
   let tip = 0;
   pts.forEach((pt, i) => { if (Math.hypot(pt[0], pt[1]) > Math.hypot(pts[tip][0], pts[tip][1])) tip = i; });
   const turn = Math.PI / 2 - Math.atan2(pts[tip][1], pts[tip][0]), c = Math.cos(turn), sn = Math.sin(turn);
+  // The loop starts and ends under a crossing, where the strand passing over hides the seam: the
+  // deepest point that another stretch of the curve (not its neighbours) passes over in the picture
+  const L = along[fine];
+  let start = 0, deepest = Infinity;
+  for (let i = 0; i < fine; i += 4) {
+    for (let j = 0; j < fine; j += 4) {
+      const gap = Math.abs(along[i] - along[j]);
+      if (Math.min(gap, L - gap) < L * 0.1) continue;
+      if (Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]) < 0.05 && pts[i][2] < pts[j][2] && pts[i][2] < deepest) { deepest = pts[i][2]; start = i; }
+    }
+  }
   const out = [];
-  for (let i = 0, j = 0; i < n; i++) {
-    const want = along[fine] * i / n;
+  for (let i = 0; i < n; i++) {
+    const want = (along[start] + L * i / n) % L;
+    let j = 0;
     while (along[j + 1] < want) j++;
     const f = (want - along[j]) / (along[j + 1] - along[j] || 1);
     const [x, y, z] = pts[j].map((v, k) => v + f * (pts[j + 1][k] - v));

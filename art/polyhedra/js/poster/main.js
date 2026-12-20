@@ -18,7 +18,7 @@ const KINDS = {
   duals: { shapes: 'T C D tT tC tO tD tI aC aD', title: 'Duals', subtitle: 'each polyhedron and its dual: faces become vertices, vertices faces' },
   table: { seeds: 'T C D', ops: '- d a t k e s', title: 'Conway polyhedron operators', subtitle: 'the Platonic solids under the operators' },
   spectral: { shape: 'tkD', count: 12, after: '', matrix: 'adjacency', title: 'Spectral starts', subtitle: 'the {shape}, placed by the eigenvectors of its adjacency matrix' },
-  knot: { seed: 'T', frames: 120, p: 2, q: 3, cycles: 3, spin: 1, opacity: 0.85, scale: 3, title: 'The {seed} and its dual', subtitle: 'cut down to its dual and back, three times round a trefoil knot' },
+  knot: { seed: 'T', frames: 60, p: 2, q: 3, cycles: 3, spin: 1, opacity: 0.85, scale: 3, title: 'The {seed} and its dual', subtitle: 'cut down to its dual and back, three times round a trefoil knot' },
   morph: { seed: 'C', frames: 9, title: 'From the {seed} to the {dual}', subtitle: 'cut by the dual’s planes, deeper and deeper' },
 };
 const COMMON = { kind: 'graph', paper: 'A2', landscape: false, theme: 'paper', cell: 768, rt: false, look: '', footer: '' };

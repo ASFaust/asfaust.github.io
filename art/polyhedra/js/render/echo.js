@@ -155,6 +155,13 @@ export async function echo(v, { size, count, frame, weight = null, tintMode = 'h
     r.setPixelRatio(1);
     r.setSize(size, size, false);
     o.grain = 0;
+    // a first frame drawn and thrown away: the very first draw after a change of material now
+    // and then came out with the lines only (the seam of a knot showed as an empty outline)
+    await frame(0);
+    v.stage.visible = false; v.scene.background = null;
+    v.placeCamera(1);
+    r.setRenderTarget(null); r.setClearColor(0x000000, 0); r.clear();
+    v.draw();
     r.setRenderTarget(acc); r.setClearColor(0x000000, 0); r.clear();
     for (let i = 0; i < count; i++) {
       await frame(i);
