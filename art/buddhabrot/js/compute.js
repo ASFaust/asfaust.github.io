@@ -200,7 +200,7 @@ export async function compute(p, ui) {
   // Colouring by orbit length keeps one histogram per band (short, mid, long), one after another.
   var bands = p.colour_mode === 'length' ? [p.band_short, p.band_mid] : null, nb = bands ? 3 : 1;
   var res = p.resolution, bytes = res * res * nb * (metro ? 8 : 4);
-  var nTrace = Math.max(1, Math.min(nCores, Math.floor(768e6 / bytes)));
+  var nTrace = Math.max(1, Math.min(nCores, Math.floor((globalThis.histogramMemory || 768e6) / bytes)));
   var inits = [];
   // Orbits are recorded until they leave the circle around 0 that holds the whole view, not only until |z| > 2, so
   // that the view's corners beyond radius 2 get the escaping orbits' last points too and do not stay black.
