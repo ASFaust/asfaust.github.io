@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Write-TMM: Fixed-Slot Recurrent Memory in O(k) – Andreas Faust</title>
+  <meta name="description" content="An interactive technical essay on Write-TMM: a streaming recurrent Transformer with k latent memory slots, Q=1 Read-Score-Write cross-attention in O(k), and online sparse-DAG training with stale recomputation.">
+  <meta name="robots" content="noindex">
+  <script>
+    (function() {
+      var saved = localStorage.getItem('theme');
+      var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (saved === 'dark' || (!saved && prefersDark)) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="../../fonts/fonts.css">
+  <link rel="stylesheet" href="tmm.css">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+</head>
+<body>
+  <nav class="site-nav">
+    <a href="../../index.html">&larr; Home</a>
+    <div class="nav-right">
+      <button class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode">☀</button>
+    </div>
+  </nav>
+
+  <article>
+    <header class="essay-col essay-header">
+      <h1>Write-TMM: Fixed-Slot Recurrent Memory in <em>O</em>(<em>k</em>)</h1>
+      <p class="essay-subtitle">A streaming sequence model that reads, scores, writes, and trains a fixed pool of <em>k</em> latent memory tokens&mdash;one discrete slot per token, without <em>O</em>(<em>k</em><sup>2</sup>) memory self-attention or unrolled BPTT.</p>
+    </header>
+
+    <!-- ==================== SECTION 1: INTRO ==================== -->
+    <section class="essay-col">
+      <p>Autoregressive sequence models usually choose between two extremes. A standard Transformer keeps every past token in a key&ndash;value cache, buying direct content-based recall at the cost of <em>O</em>(<em>T</em>) memory and <em>O</em>(<em>T</em><sup>2</sup>) attention. A recurrent network compresses history into a constant-size state, yet training it almost always reintroduces an <em>O</em>(<em>T</em>) unrolled activation tape through Backpropagation Through Time (BPTT).</p>
+
+      <p><strong>Write-TMM</strong> takes a middle path built around a simple abstraction: maintain a fixed pool of <strong><em>k</em> latent memory vectors</strong> <em>M</em><sub>0</sub>, &hellip;, <em>M</em><sub><em>k</em>&minus;1</sub> &isin; &Ropf;<sup><em>d</em><sub>mem</sub></sup>, consume one token <em>x<sub>t</sub></em> per step, and overwrite <strong>exactly one discrete slot</strong> <em>e<sub>t</sub></em> &isin; {0, &hellip;, <em>k</em> &minus; 1}. Rather than re-encoding all <em>k</em> slots with <em>O</em>(<em>k</em><sup>2</sup>) self-attention on every token, every neural read and write uses <strong><em>Q</em> = 1 cross-attention</strong> over the memory bank, keeping compute strictly <strong><em>O</em>(<em>k</em>)</strong> per token.</p>
+
+      <p>At training time, discrete slot replacement forms a sparse directed acyclic graph (DAG) of parent pointers. Instead of unrolling a sequence-length tape, Write-TMM keeps an exact, static-shape <em>O</em>(<em>k</em><sup>2</sup>) pool of reference-counted ancestor nodes, backpropagates prediction loss at constant <em>O</em>(1) depth, and routes multi-hop gradients backward into still-live parents by recomputing just <code>1 + R</code> slots per step with the same cheap <em>Q</em> = 1 Writer.</p>
+
+      <!-- ==================== SECTION 2: ARCHITECTURE ==================== -->
+      <h2>1. The Architecture: Read &rarr; Score &rarr; Write</h2>
+
+      <p>Every active memory slot <em>i</em> &isin; {0, &hellip;, <em>k</em> &minus; 1} carries a latent vector <em>m<sub>i</sub></em> &isin; &Ropf;<sup><em>d</em><sub>mem</sub></sup> concatenated with a learned per-slot identity embedding <code>slot_emb[i]</code> &isin; &Ropf;<sup><em>d</em><sub>slot</sub></sup> (with <em>d</em><sub>mem</sub> + <em>d</em><sub>slot</sub> = <em>d</em><sub>model</sub>). Before entering cross-attention, each slot token is enriched with a 16-bucket logarithmic age embedding <code>age_emb(b<sub>i</sub>)</code> where <em>b<sub>i</sub></em> = clamp(&lfloor;log<sub>2</sub>(age<sub><em>i</em></sub> + 1)&rfloor;, 0, 15), plus a linear projection of four detached causal policy features <code>pf<sub>i</sub> = [prev_keep_z<sub>i</sub>, k &middot; usage_ema<sub>i</sub>, log<sub>2</sub>(age<sub>i</sub>+1)/8, perm<sub>i</sub>]</code>&mdash;respectively the previous step&rsquo;s z-normalized keep score, scaled exponential moving average of readout attention, normalized log-age, and a fixed permanence coordinate <code>perm<sub>i</sub> &isin; [&minus;1, 1]</code>:</p>
+
+      <p class="eq">
+        z<sub>i</sub> <span class="op">=</span> [m<sub>i</sub> ; slot_emb<sub>i</sub>] <span class="op">+</span> age_emb(b<sub>i</sub>) <span class="op">+</span> W<sub>pf</sub>&thinsp;pf<sub>i</sub> &nbsp;&isin;&nbsp; &Ropf;<sup>d<sub>model</sub></sup>
+      </p>
+
+      <p>A learned, input-conditioned <strong>sink token</strong> <code>sink(x<sub>t</sub>) = null_kv_emb + W<sub>sink</sub>&thinsp;x<sub>t</sub></code> is prepended at key index <code>0</code>, forming a (<em>k</em> + 1)-token KV bank <code>M<sub>kv</sub> = [sink(x<sub>t</sub>), z<sub>0</sub>, &hellip;, z<sub>k&minus;1</sub>]</code>. Empty slots that have not yet been written (<code>~has_hist</code>) are masked out of attention; the sink token stays permanently unmasked, preventing cold-start <code>NaN</code>s and letting the model fall back cleanly to <em>x<sub>t</sub></em> whenever memory is empty or uninformative.</p>
+
+      <p>Both the Reader and the Writer share a single <em>L</em>-layer <code>CrossAttnStack</code> (the shared Read&ndash;Score&ndash;Write layout, <code>shared_rsw</code>). One fused projection <code>kv_proj(RMSNorm(M<sub>kv</sub>))</code> produces all 2<em>L</em> per-layer keys and values in a single matrix multiply, and each Pre-RMSNorm block runs <em>Q</em> = 1 cross-attention + SwiGLU FFN strictly on the single query vector. Explore all three decoupled stages below:</p>
+    </section>
+
+    <!-- ==================== INTERACTIVE ARCHITECTURE DIAGRAM ==================== -->
+    <figure class="figure-wide">
+      <div id="widget-arch">
+        <div class="widget-frame">Loading interactive architecture diagram&hellip;</div>
+      </div>
+      <figcaption class="figure-caption">
+        <strong>Figure 1: Interactive Write-TMM Architecture (<code>Read &rarr; Score &rarr; Write</code>).</strong>
+        Click any stage tab or diagram block to trace tensor shapes, the shared <em>L</em>-layer fused-KV <code>CrossAttnStack</code>, the separate <em>O</em>(<em>k</em>) deletion scorer, and the evict-aware Writer&rsquo;s Skip #1 (<em>x<sub>t</sub></em>), Skip #2 (<em>m<sub>e</sub></em>), <code>evict_flag_emb</code>, and gated <code>RMSNorm</code> residual.
+      </figcaption>
+    </figure>
+
+    <section class="essay-col">
+      <h3>Stage 1: <em>Q</em> = 1 Cross-Attention Reader</h3>
+      <p>The Reader projects the current token embedding <em>x<sub>t</sub></em> = <code>token_emb(id<sub>t</sub>)</code> into a single read query <code>q<sub>read</sub> = W<sub>rx</sub>&thinsp;x<sub>t</sub> + r<sub>read</sub></code> and passes it through the <em>L</em>-layer <code>CrossAttnStack</code> over <code>[sink(x<sub>t</sub>), z<sub>0</sub>, &hellip;, z<sub>k&minus;1</sub>]</code>. The resulting contextual vector <code>q<sub>read_out</sub></code> feeds the weight-tied language-modeling head to produce next-token logits <code>y<sub>t</sub></code>. Simultaneously, the stack records <code>readout_attn<sub>t</sub></code> &isin; &Ropf;<sup><em>k</em></sup>&mdash;the attention paid to memory slots <code>0..k&minus;1</code> averaged across heads and layers&mdash;and updates each slot&rsquo;s exponential moving average usage <code>usage_ema</code> before scoring.</p>
+
+      <h3>Stage 2: Separate <em>O</em>(<em>k</em>) Deletion Policy Network</h3>
+      <p>Rather than spending <em>O</em>(<em>k</em><sup>2</sup>) attention to compare slots pairwise, eviction scoring runs a lightweight shared per-slot MLP (<code>Stage0PolicyNet</code> in code, hidden width <em>H</em>) in strictly <em>O</em>(<em>k</em>) time. Each slot <em>i</em> sums its own descriptors <code>proj_m(m<sub>i</sub>) + proj_slot(slot_emb<sub>i</sub>) + age_emb(b<sub>i</sub>)</code> with four broadcast context vectors&mdash;current input <em>x<sub>t</sub></em>, most recently written vector <code>m<sub>latest</sub></code> (zero-guarded when empty), live-masked pool average <code>mean_pool(m)</code>, and contextual reader output <code>q<sub>read_out</sub></code>&mdash;plus two per-slot telemetry signals: causal policy features <code>pf<sub>i</sub></code> and scaled <code>k &middot; readout_attn<sub>t,i</sub></code>. A two-layer SiLU MLP outputs two scalar future-utility predictions per slot: <code>(V<sub>attn,i</sub>, V<sub>grad,i</sub>)</code>.</p>
+
+      <p>To keep heterogeneous signals on a common scale, each term is z-normalized across the <em>k</em> slots (with std floor &sigma;<sub>min</sub> = 0.05) and combined with <code>usage_ema</code>, negative age, and a fixed per-slot permanence coordinate <code>perm<sub>i</sub> &isin; [&minus;1, 1]</code>:</p>
+
+      <p class="eq">
+        <span class="fn">keep</span><sub>i</sub> <span class="op">=</span>
+        w<sub>a</sub>&thinsp;z&#x0302;(V<sub>attn,i</sub>)
+        <span class="op">+</span> w<sub>g</sub>&thinsp;z&#x0302;(V<sub>grad,i</sub>)
+        <span class="op">+</span> w<sub>lfu</sub>&thinsp;z&#x0302;(usage_ema<sub>i</sub>)
+        <span class="op">+</span> w<sub>age</sub>&thinsp;z&#x0302;(&minus;age<sub>i</sub>)
+        <span class="op">+</span> w<sub>perm</sub>&thinsp;z&#x0302;(perm<sub>i</sub>)
+      </p>
+
+      <p>Slot selection follows two clean structural guards: <strong>empty slots</strong> (<code>~has_hist</code>) are always filled first from lowest index upward, and once the pool is full, the <strong><code>grace_k</code> youngest live slots</strong> receive a recency shield (<span class="inline-shield" aria-label="grace shield"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M8 1.5L13.5 3.6V7.7C13.5 11.2 11.1 13.7 8 14.8C4.9 13.7 2.5 11.2 2.5 7.7V3.6L8 1.5Z"/></svg></span>) so newly written tokens have time to earn attention and gradient signal before facing eviction. Among the remaining live slots, the lowest <code>keep<sub>i</sub></code> is chosen as the evicted slot <em>e</em> (with optional annealed &epsilon;-random exploration during training).</p>
+
+      <h3>Stage 3: <em>Q</em> = 1 Evict-Aware Cross-Attention Writer</h3>
+      <p>Once slot <em>e</em> is selected, the Writer constructs a single write query that directly fuses <strong>Skip #1</strong> (the incoming token embedding <em>x<sub>t</sub></em>), <strong>Skip #2</strong> (<em>m<sub>e</sub></em>, the exact evicted parent vector about to be overwritten), and slot <em>e</em>&rsquo;s identity, age, and policy features:</p>
+
+      <p class="eq">
+        q<sub>write</sub><sup>(0)</sup> <span class="op">=</span> W<sub>wx</sub>&thinsp;x<sub>t</sub> <span class="op">+</span> W<sub>wm</sub>&thinsp;m<sub>e</sub> <span class="op">+</span> W<sub>ws</sub>&thinsp;slot_emb<sub>e</sub> <span class="op">+</span> r<sub>write</sub> <span class="op">+</span> age_emb(b<sub>e</sub>) <span class="op">+</span> W<sub>pf</sub>&thinsp;pf<sub>e</sub>
+      </p>
+
+      <p>Inside the Writer&rsquo;s KV bank, slot <em>e</em> is explicitly tagged with a learned marker <code>evict_flag_emb</code> so cross-attention heads can distinguish the slot being replaced from the <em>k</em> &minus; 1 surviving slots. After passing <code>q<sub>write</sub></code> through the shared <em>L</em>-layer <code>CrossAttnStack</code> to obtain <em>h<sub>w</sub></em>, the Writer adds a direct linear skip from <em>x<sub>t</sub></em>, normalizes the candidate proposal with <strong><code>RMSNorm</code></strong> (keeping latent norms bounded across long streams), and blends it with the evicted parent through a learned elementwise sigmoid gate <em>g</em> = &sigma;(<em>W<sub>g</sub>h<sub>w</sub></em> + <em>b<sub>g</sub></em>):</p>
+
+      <p class="eq">
+        m&#x0303;<sub>e</sub> <span class="op">=</span> <span class="fn">RMSNorm</span>(W<sub>mem</sub>(h<sub>w</sub> <span class="op">+</span> W<sub>skip</sub>&thinsp;x<sub>t</sub>) <span class="op">+</span> b<sub>mem</sub>),
+        &qquad
+        m<sub>e</sub><sup>new</sup> <span class="op">=</span> (1 <span class="op">&minus;</span> g) &odot; m<sub>e</sub> <span class="op">+</span> g &odot; m&#x0303;<sub>e</sub>
+      </p>
+
+      <p>That gated residual is crucial: if the Writer wants to overwrite slot <em>e</em> cleanly, it drives <em>g</em> &rarr; 1; if slot <em>e</em> holds useful summary information, it can fold <em>x<sub>t</sub></em> into <em>m<sub>e</sub></em> smoothly instead of erasing it wholesale.</p>
+
+      <!-- ==================== SECTION 3: INFERENCE EXPLORER ==================== -->
+      <h2>2. Stepping Through Inference: FIFO vs. Learned Eviction</h2>
+
+      <p>When a required dependency spans distance <em>L</em> &gt; <em>k</em>, a content-blind FIFO policy (<code>oldest</code>) hits a hard mechanical ceiling: any token written more than <em>k</em> steps ago has already been pushed out of the ring buffer. Learned selective eviction breaks that barrier by recycling short-lived distractor slots while keeping high-utility slots pinned far past age <em>k</em>.</p>
+
+      <p>Explorer 1 replays real CPU forward passes of a trained <code>WriteTMM</code> (<code>k = 8, grace_k = 3, L = 2, RMSNorm</code>) running the <strong>exact same weights</strong> under FIFO (<code>oldest</code>) and Learned Policy (<code>hybrid</code>) across two back-to-back associative recall episodes (lags <code>L = 14</code> and <code>L = 13</code>, separated by an <code>EOS</code> reset). Step both <strong>within</strong> a token (<code>1. Read &rarr; 2. Score &rarr; 3. Write</code>) and <strong>across</strong> tokens (<code>t = 0..31</code>):</p>
+    </section>
+
+    <!-- ==================== INTERACTIVE WIDGET 1 ==================== -->
+    <figure class="figure-wide">
+      <div id="widget-inference">
+        <div class="widget-frame">Loading interactive Write-TMM inference explorer&hellip;</div>
+      </div>
+      <figcaption class="figure-caption">
+        <strong>Explorer 1: Real CPU <code>WriteTMM</code> Inference Trace (<code>Read &rarr; Score &rarr; Write</code>, FIFO vs. Learned Eviction).</strong>
+        Generated directly from <code>WriteTMM</code> (<code>k = 8, grace_k = 3, shared-stack, RMSNorm</code>) trained on randomized key&ndash;value bindings so the Reader must retrieve values from memory rather than memorizing static pairs. Step through <code>1. Read</code> (<code>sink(x<sub>t</sub>)</code> + <code>readout_attn</code>), <code>2. Score</code> (Deletion Policy keep scores + <code>grace_k</code> shields + evicted slot <code>e</code>), and <code>3. Write</code> (Skip #1 <code>x<sub>t</sub></code>, Skip #2 <code>m<sub>e</sub></code>, <code>evict_flag_emb</code>, and sigmoid gate <code>g</code>).
+      </figcaption>
+    </figure>
+
+    <!-- ==================== SECTION 4: TRAINING PATH ==================== -->
+    <section class="essay-col">
+      <h2>3. The Training Path: Sparse DAG Backprop &amp; Stale Recomputation</h2>
+
+      <p>Inference updates one slot in place. Training needs to answer a harder question: when a prediction loss at step <em>t</em> rewards (or penalizes) a memory vector in slot <em>s</em> that was written 20 steps ago, how do we send gradients back into the Writer that created it&mdash;and into the earlier memories it read from at birth&mdash;without keeping a 20-step unrolled computation graph in memory?</p>
+
+      <p>Notice what discrete slot replacement actually builds: a <strong>streaming DAG</strong>. Every newly written memory vector <em>m</em><sup>new</sup> is a deterministic function of its birth token <code>saved_input</code> and the <em>k</em> active memory nodes that existed at its birth (its <strong>parents</strong>), together with their exact birth-time metadata: <code>parent_age_buckets</code> (<code>uint8[k]</code>), <code>parent_has_hist</code> (<code>bool[k]</code>), and <code>parent_pf</code> (<code>[k, 4]</code>). Write-TMM stores these nodes in a static, reference-counted <strong>Big Memory Pool</strong> alongside the <em>k</em> active slot pointers and per-slot gradient accumulators <code>grad_accum[0..k&minus;1]</code>.</p>
+
+      <div class="note-box indigo">
+        <strong class="note-title">Exact Static Pool Bound &amp; Branchless Sink Routing</strong>
+        A node in the pool stays alive if and only if its <code>refcount &gt; 0</code>: either it is currently active in one of the <em>k</em> slots (<code>+1</code>), or it is one of the <em>k</em> parents of a currently active slot with writer history (<code>+1</code> per active child). Therefore, before inserting a newborn node, at most <code>k + k<sup>2</sup></code> nodes can ever be live simultaneously. Allocating static capacity <code>pool_capacity = k<sup>2</sup> + k + 2</code> (e.g., <code>44</code> nodes at <code>k = 6</code>, <code>1,058</code> at <code>k = 32</code>) guarantees a free slot <em>always</em> exists with zero dynamic allocation. A reverse map <code>pool_to_active</code> maps every active parent to <code>0..k&minus;1</code> and every already-evicted ancestor to an extra discard sink row <code>k</code> on <code>grad_accum</code>, making parent gradient scatters completely branchless and CUDA-Graph-safe.
+      </div>
+
+      <h3>The 8-Step Online Training Loop</h3>
+      <p>Every single token executes one constant-depth online update step in eight clean phases:</p>
+
+      <ol>
+        <li><strong>Read (<code>active_vals.requires_grad_(True)</code>):</strong> Detach the <em>k</em> active vectors from history so the Reader graph always has <em>O</em>(1) depth. Run the <em>Q</em> = 1 Reader to obtain logits, <code>q_read_out</code>, <code>readout_attn<sub>t</sub></code>, and cross-entropy loss <code>L<sub>pred</sub></code>.</li>
+        <li><strong>Score (<code>no_grad</code>):</strong> Update <code>usage_ema</code> with <code>readout_attn<sub>t</sub></code>, run <code>Stage0PolicyNet</code> under <code>no_grad</code> to get <code>(V<sub>attn</sub>, V<sub>grad</sub>)</code>, and select <code>evict_slot = e</code> and <code>keep_z<sub>t</sub></code>.</li>
+        <li><strong>Writer birth (<code>no_grad</code>):</strong> Run the <em>Q</em> = 1 Writer under <code>no_grad</code> on <code>(x<sub>t</sub>, active_vals, e)</code> to compute the newborn latent vector <code>new_mem</code>.</li>
+        <li><strong>Pure <code>L<sub>pred</sub>.backward()</code> &amp; <code>grad_td</code> snapshot:</strong> Backpropagate <em>only</em> <code>L<sub>pred</sub></code> through the Reader. Snapshot the uncontaminated gradient-importance distribution <code>grad_td<sub>i</sub> = &Vert;&part;L<sub>pred</sub>/&part;m<sub>i</sub>&Vert;<sub>2</sub> / &Sigma;<sub>j</sub> &Vert;&part;L<sub>pred</sub>/&part;m<sub>j</sub>&Vert;<sub>2</sub></code> for policy supervision, and accumulate <code>active_vals.grad</code> into each slot&rsquo;s <code>grad_accum[i]</code>.</li>
+        <li><strong>1-step delayed (<em>t</em> &minus; 1) Policy TD backward:</strong> Re-evaluate step <em>t</em> &minus; 1&rsquo;s deletion policy network with gradients enabled and supervise surviving slots via 1-step temporal-difference (TD) regression (with discount factor &gamma;) against targets <code>a<sub>t,i</sub> + &gamma; V<sub>attn,i</sub><sup>(t)</sup></code> and <code>g<sub>t,i</sub> + &gamma; V<sub>grad,i</sub><sup>(t)</sup></code>. Backpropagate <code>w<sub>pol</sub> &middot; L<sub>pol</sub></code> and optionally scatter policy gradients on surviving <em>t</em> &minus; 1 nodes into their current <code>grad_accum</code> slots <em>before</em> Writer recomputes.</li>
+        <li><strong>Batched <code>1 + R</code> Writer recomputes (<em>Q</em> = 1 Writer only):</strong> Select the evicted slot <em>e</em> plus the <em>R</em> stalest live slots (<code>C = 1 + R</code> total). For each node, gather its snapshotted birth <code>saved_input</code>, its <em>k</em> parent vectors (<code>parent_vals.requires_grad_(True)</code>), and its exact birth-relative <code>parent_age_buckets</code>, <code>parent_has_hist</code>, and <code>parent_pf</code>. Re-execute the <em>Q</em> = 1 Writer in a single batched pass&mdash;never re-running the Reader or self-attention.</li>
+        <li><strong>VJP push, parent scatter &amp; in-place refresh:</strong> Push each live recomputed slot&rsquo;s accumulated <code>grad_accum</code> backward through <code>recomp_out</code> (zeroing its accumulator). Scatter <code>parent_vals.grad</code> into every parent that is <strong>still active</strong>&mdash;strictly <em>before</em> evicting slot <em>e</em> so no live parent loses its multi-hop gradient&mdash;while inactive ancestors route harmlessly to discard sink <code>k</code>. Overwrite the <em>R</em> stale nodes&rsquo; pool vectors in-place with their fresh recomputed values and reset their <code>staleness &rarr; 0</code>, keeping average staleness bounded by <em>k</em> / <em>R</em>. Monitoring the mean L2 distance between each recomputed vector and its cached pool vector (<code>&Vert;m<sub>recomp</sub> &minus; m<sub>cached</sub>&Vert;<sub>2</sub></code>, reported below as <strong>Drift L2</strong>) directly tracks how closely cached memories stay aligned with evolving Writer weights.</li>
+        <li><strong>Evict, insert newborn, refcount GC &amp; step optimizer:</strong> Allocate the newborn node with <code>curr_active_ids</code> as its <em>k</em> parents (incrementing parent refcounts first), release old node <em>e</em> and decrement its parents&rsquo; refcounts (immediately freeing any node whose <code>refcount</code> hits <code>0</code>), install the newborn into slot <em>e</em>, cache step <em>t</em>&rsquo;s state for step <em>t</em> + 1&rsquo;s delayed TD update, clip gradients, and step <code>AdamW</code>.</li>
+      </ol>
+
+      <p>Notice how multi-hop credit assignment emerges automatically from Step 7: when child <em>B</em> is recomputed and scatters gradients into its still-live parent <em>A</em>, <em>A</em> holds that gradient in <code>grad_accum</code> until <em>A</em> is later refreshed or evicted, at which point <em>A</em> pushes it further back into <em>its</em> still-live parents&mdash;chaining arbitrarily many hops through the DAG with constant per-step compute.</p>
+
+      <!-- ==================== SECTION 5: TRAINING EXPLORER ==================== -->
+      <h2>4. Inspecting the Live Training DAG &amp; Stale Recomputes</h2>
+
+      <p>Explorer 2 replays an exact 20-step CPU trace exported directly from <code>ReferenceWriteTMMTrainer</code> (<code>k = 6, R = 2, C = 1 + R = 3, pool_capacity = 44, shared-stack, RMSNorm, hybrid</code>). Every token step breaks into four inspectable sub-steps, opening directly on <strong>Steps 6&ndash;7 &middot; Recompute <code>1 + R</code> Slots &amp; Push &nabla; to Parents</strong> so you can watch birth-relative parent ages, staleness resets, and backward gradient pulses across the DAG:</p>
+    </section>
+
+    <!-- ==================== INTERACTIVE WIDGET 2 ==================== -->
+    <figure class="figure-wide">
+      <div id="widget-training">
+        <div class="widget-frame">Loading interactive Write-TMM training &amp; DAG recompute explorer&hellip;</div>
+      </div>
+      <figcaption class="figure-caption">
+        <strong>Explorer 2: Exact CPU Trace of Write-TMM&rsquo;s 8-Step Online Training Loop &amp; Big Memory DAG.</strong>
+        Exported directly from <code>ReferenceWriteTMMTrainer</code> (<code>k = 6, R = 2, pool_capacity = k<sup>2</sup> + k + 2 = 44</code>). During <strong>Recompute <code>1 + R</code></strong>, dashed backward arches show <code>grad_accum</code> flowing from recomputed nodes into still-live parents (before slot <code>e</code> is evicted in Step 8), while each parent chip displays its exact birth-relative <code>parent_age_bucket</code> (<code>b0, b1, &hellip;</code>). Hover or click any node in Tier 2 to inspect its parent pointers and refcount.
+      </figcaption>
+    </figure>
+
+    <!-- ==================== SECTION 6: EMPIRICAL PROFILE ==================== -->
+    <section class="essay-col">
+      <h2>5. Empirical Profile</h2>
+
+      <p>Three properties define Write-TMM&rsquo;s behavior in practice: linear <em>O</em>(<em>k</em>) compute scaling, selective retention past <em>L</em> &gt; <em>k</em> on algorithmic memory tasks, and competitive matched-parameter language modeling on WikiText-103.</p>
+
+      <h3>Linear <em>O</em>(<em>k</em>) Throughput Scaling</h3>
+      <p>Because both the Reader and the Writer run <em>Q</em> = 1 cross-attention over <em>k</em> + 1 keys and <code>Stage0PolicyNet</code> scores slots independently in <em>O</em>(<em>k</em>), step latency grows strictly linearly with memory pool size <em>k</em> from <code>k = 8</code> all the way to <code>k = 128</code>:</p>
+    </section>
+
+    <!-- ==================== CHART 1: LINEAR O(k) SCALING ==================== -->
+    <figure class="figure-mid">
+      <div id="chart-throughput"></div>
+      <figcaption class="figure-caption">
+        <strong>Figure 2: Linear <em>O</em>(<em>k</em>) Step Latency &amp; Throughput Scaling (<code>Write-TMM shared-stack L = 4, R = 4, 7.96M</code> params, <code>B = 256, bf16</code> CUDA Graph on RTX 6000 Ada).</strong>
+        Doubling the memory pool <em>k</em> doubles step latency cleanly without quadratic blowup (<code>5.9 ms @ k = 8</code> &rarr; <code>8.9 ms @ k = 16</code> &rarr; <code>15.5 ms @ k = 32</code> &rarr; <code>31.4 ms @ k = 64</code> &rarr; <code>64.6 ms @ k = 128</code>). At <code>k = 32, R = 4</code>, Write-TMM runs at <code>16.5k tok/s</code> (<code>15.5k tok/s</code> with the full learned TD policy)&mdash;faster than a matched <code>CausalWindowTransformer W = 64</code> control (<code>13.8k tok/s</code>).
+      </figcaption>
+    </figure>
+
+    <section class="essay-col">
+      <h3>Beyond-Horizon Algorithmic Memory (<em>L</em> &gt; <em>k</em>)</h3>
+      <p>With <em>k</em> = 16 active slots and <em>R</em> = 4 stale refreshes (<code>d<sub>model</sub> = 128, d<sub>mem</sub> = 96</code>), Write-TMM solves associative retrieval, delayed copying, and recurrent compression well beyond its 16-slot capacity, and substantially outperforms FIFO on nested Dyck-8 stack matching:</p>
+
+      <div class="metric-strip">
+        <div class="metric-tile">
+          <div class="metric-val">99.1%</div>
+          <div class="metric-lbl">KV Recall (<em>L</em> = 24)</div>
+          <div class="metric-sub"><code>k = 16</code> &middot; hybrid TD policy</div>
+        </div>
+        <div class="metric-tile">
+          <div class="metric-val">100.0%</div>
+          <div class="metric-lbl">Delayed Copy (<em>L</em> = 20)</div>
+          <div class="metric-sub"><code>k = 16</code> &middot; <code>L &gt; k</code> exact copy</div>
+        </div>
+        <div class="metric-tile">
+          <div class="metric-val">99.7%</div>
+          <div class="metric-lbl">Running Parity (<em>L</em> = 24)</div>
+          <div class="metric-sub"><code>k = 16</code> &middot; <em>O</em>(1) XOR state</div>
+        </div>
+        <div class="metric-tile">
+          <div class="metric-val">44.4%</div>
+          <div class="metric-lbl">Dyck-8 PDA (<em>L</em> = 24)</div>
+          <div class="metric-sub">vs. <code>15.5%</code> FIFO (12.5% chance)</div>
+        </div>
+      </div>
+
+      <h3>Matched-Parameter Language Modeling on WikiText-103</h3>
+      <p>On WikiText-103 (16k BPE vocabulary, <code>d<sub>model</sub> = 256, d<sub>mem</sub> = 128, L = 4, B = 256, bf16</code>, <code>100k</code> steps = 25.6M tokens), three mechanisms work together cleanly: <strong><code>RMSNorm</code></strong> keeps latent norms bounded so recompute drift (<code>Drift L2</code>) stays below <code>0.7</code>; scaling the refresh budget with pool size (constant <strong><em>k</em> / <em>R</em></strong> staleness control) keeps memory fresh as <em>k</em> grows; and at <code>k &ge; 32</code>, learned TD selective eviction pins long-lived semantic anchors (<code>age<sub>mean</sub> = 122&ndash;345</code>, <code>age<sub>max</sub> &gt; 11,000</code>), pulling decisively ahead of FIFO while cutting drift <code>3.5&times;</code>.</p>
+    </section>
+
+    <!-- ==================== TABLE + CHART: WIKITEXT-103 SNAPSHOT ==================== -->
+    <figure class="figure-wide">
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Model (WikiText-103 BPE-16k, matched ~7.4&ndash;8.0M params)</th>
+              <th class="num">Val PPL</th>
+              <th class="num">Test PPL</th>
+              <th class="num">Throughput</th>
+              <th class="num">Drift L2</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="row-hl-indigo">
+              <td><code>Write-TMM k=64, R=8</code> <span style="color:var(--color-text-secondary);font-size:11.5px;">(RMSNorm + TD Policy, 100k)</span></td>
+              <td class="num"><strong>259.96</strong></td>
+              <td class="num"><strong>260.31</strong></td>
+              <td class="num">4,664 tok/s</td>
+              <td class="num">0.64</td>
+            </tr>
+            <tr class="row-hl">
+              <td><code>Write-TMM k=32, R=4</code> <span style="color:var(--color-text-secondary);font-size:11.5px;">(RMSNorm + TD Policy, 3-seed mean / best)</span></td>
+              <td class="num"><strong>267.75 &plusmn; 2.3</strong><br><span style="font-weight:400;font-size:10.5px;color:var(--color-text-secondary);">(best 264.78)</span></td>
+              <td class="num">270.91 &plusmn; 2.1<br><span style="font-weight:400;font-size:10.5px;color:var(--color-text-secondary);">(best 269.21)</span></td>
+              <td class="num"><strong>15,530 tok/s</strong></td>
+              <td class="num"><strong>0.50</strong></td>
+            </tr>
+            <tr>
+              <td><code>Write-TMM k=32, R=4</code> <span style="color:var(--color-text-secondary);font-size:11.5px;">(RMSNorm + TD Policy, 200k steps)</span></td>
+              <td class="num">265.93</td>
+              <td class="num">267.00</td>
+              <td class="num">15,653 tok/s</td>
+              <td class="num">0.97</td>
+            </tr>
+            <tr>
+              <td><code>Write-TMM k=32, R=4</code> <span style="color:var(--color-text-secondary);font-size:11.5px;">(RMSNorm + FIFO oldest, 2-seed mean)</span></td>
+              <td class="num">272.30 &plusmn; 1.4</td>
+              <td class="num">274.95 &plusmn; 1.4</td>
+              <td class="num">15,961 tok/s</td>
+              <td class="num">1.76</td>
+            </tr>
+            <tr class="row-sep row-muted">
+              <td><code>CausalWindowTransformer W=64</code> <span style="font-size:11.5px;">(7.41M control, 100k)</span></td>
+              <td class="num">258.55</td>
+              <td class="num">256.84</td>
+              <td class="num">13,768 tok/s</td>
+              <td class="num">&mdash;</td>
+            </tr>
+            <tr class="row-muted">
+              <td><code>CausalWindowTransformer W=16</code> <span style="font-size:11.5px;">(7.41M control, 100k)</span></td>
+              <td class="num">293.61</td>
+              <td class="num">296.94</td>
+              <td class="num">91,909 tok/s</td>
+              <td class="num">&mdash;</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="chart-wt103" style="margin-top:0.85rem;"></div>
+      <figcaption class="figure-caption">
+        <strong>Table 1 &amp; Figure 3: WikiText-103 Scaling Snapshot vs. Parameter-Matched Causal Window Controls (500 streaming evaluation steps &times; <code>B = 256</code> per split).</strong>
+        At <code>k = 32, R = 4</code>, Write-TMM reaches <code>267.75 &plusmn; 2.3</code> 3-seed val PPL (<code>264.78</code> best)&mdash;beating <code>Causal W = 16</code> by <code>&minus;25.9</code> to <code>&minus;28.8</code> PPL while running <code>1.13&times;</code> faster than <code>Causal W = 64</code>; at <code>k = 64, R = 8</code>, it reaches <code>259.96</code> val / <code>260.31</code> test PPL&mdash;within <code>+1.41</code> val PPL of <code>Causal W = 64</code> with strictly bounded <code>O(k)</code> memory and online no-BPTT training.
+      </figcaption>
+    </figure>
+
+    <section class="essay-col">
+      <p>Put together, Write-TMM shows that discrete-slot recurrent memory can be both structurally simple and fast: one shared <em>L</em>-layer <em>Q</em> = 1 cross-attention stack, one <em>O</em>(<em>k</em>) deletion scorer, one gated evict-aware writer, and an exact <em>O</em>(<em>k</em><sup>2</sup>) refcounted DAG that routes multi-hop gradients backward without ever unrolling through time.</p>
+    </section>
+  </article>
+
+  <footer class="essay-footer">
+    <a href="../../index.html">&larr; Back to Andreas Faust</a>
+    <span>Write-TMM &middot; Interactive Technical Essay</span>
+  </footer>
+
+  <script src="tmm_widgets.js"></script>
+  <script>
+    var btn = document.getElementById('themeToggle');
+    function applyTheme() {
+      var saved = localStorage.getItem('theme');
+      var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var dark = saved === 'dark' || (!saved && prefersDark);
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      btn.textContent = dark ? '☾' : '☀';
+    }
+    applyTheme();
+    window.addEventListener('pageshow', applyTheme);
+    btn.addEventListener('click', function() {
+      var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      var next = isDark ? 'light' : 'dark';
+      localStorage.setItem('theme', next);
+      document.documentElement.setAttribute('data-theme', next);
+      btn.textContent = isDark ? '☀' : '☾';
+    });
+  </script>
+</body>
+</html>
