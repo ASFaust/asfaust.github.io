@@ -22,6 +22,16 @@
     return (Number(num) * 100).toFixed(digits === undefined ? 0 : digits) + '%';
   }
 
+  function slotName(idx) {
+    return 's' + (Number(idx) + 1);
+  }
+
+  function cleanLabel(lbl) {
+    if (!lbl) return '∅';
+    if (lbl.charAt(0) === '∅') return '∅';
+    return lbl;
+  }
+
   /* =========================================================================
      WIDGET 0: Interactive Architecture Diagram (Read -> Score -> Write)
      ========================================================================= */
@@ -32,46 +42,46 @@
       all: {
         cls: '',
         title: 'Full Pipeline Overview · Strictly O(k) Per Token',
-        summary: 'Every token runs three decoupled stages over a fixed pool of k latent slots without O(k²) slot self-attention: a Q=1 Cross-Attention Reader, a separate O(k) per-slot Deletion Policy Network, and a Q=1 Evict-Aware Cross-Attention Writer sharing the same L-layer fused-KV stack.',
+        summary: 'Every token executes three decoupled stages over a fixed pool of k latent slots without O(k²) memory-to-memory self-attention: a single-query Cross-Attention Reader, a lightweight O(k) per-slot Deletion Policy, and an evict-aware single-query Cross-Attention Writer sharing the same L-layer backbone.',
         bullets: [
-          '<strong>KV Bank [k+1, D]:</strong> prepends learned input-conditioned <code>sink(x_t) = null_kv_emb + W_sink·x_t</code> before <code>M_0..M_{k-1}</code>; masks empty slots cleanly.',
-          '<strong>Fused KV Projection:</strong> single GEMM <code>kv_proj(RMSNorm(M_kv))</code> produces all 2L per-layer keys and values at once.',
-          '<strong>One Discrete Slot Write:</strong> only slot <code>e</code> is overwritten per token, creating a sparse parent DAG with static pool bound <code>k² + k + 2</code>.'
+          '<strong>Memory Pool (k slots):</strong> each slot <em>i</em> combines its content <code>m_i</code>, learned identity <code>s_i</code>, age encoding <code>α(age_i)</code>, and causal slot statistics <code>u_i</code>; unwritten slots are masked out.',
+          '<strong>Single-Query Cross-Attention:</strong> both Reader and Writer attend with one query vector over the <em>k</em> memories—eliminating quadratic <em>O</em>(<em>k</em>²) slot interactions.',
+          '<strong>One Discrete Replacement:</strong> overwriting exactly one slot <code>e</code> per token preserves long-lived memories in place and induces a sparse parent DAG for online training.'
         ],
-        eq: 'M_kv = [sink(x_t), z_0, …, z_{k-1}]   ∈ R^{(k+1)×D}\nKV   = kv_proj(RMSNorm(M_kv))         ∈ R^{(k+1)×2LD}\n\n1. Read : (y_t, q_ro, a_t) = Reader(x_t, M_kv)\n2. Score: e = argmin keep(M, x_t, q_ro, a_t)\n3. Write: m_e^new = (1−g)⊙m_e + g⊙m̃_e'
+        eq: 'z_i = [m_i; s_i] + α(age_i) + W_u·u_i\n\n1. Read : (y_t, h_read, a_t) = Read(x_t, Z)\n2. Score: e = argmin_i keep_i(Z, x_t, h_read)\n3. Write: m_e^new = (1 − g)⊙m_e + g⊙m̃_e'
       },
       read: {
         cls: '',
-        title: 'Stage 1 · Q = 1 Cross-Attention Reader',
-        summary: 'Reads context for the current token x_t with a single query vector attending over [sink(x_t), z_0..z_{k-1}] through L Pre-RMSNorm cross-attention + SwiGLU blocks.',
+        title: 'Stage 1 · Single-Query Cross-Attention Reader',
+        summary: 'Projects the incoming token x_t (plus learned read-role embedding r_read) into a single query and attends over the k memory slots through L cross-attention + feed-forward layers.',
         bullets: [
-          '<strong>Single Query (Q=1):</strong> <code>q_read = W_rx·x_t + r_read</code>; zero self-attention across the k memory slots.',
-          '<strong>Sink Fallback:</strong> key index 0 (<code>sink(x_t)</code>) is always unmasked, preventing NaNs on empty memory and routing local token cues cleanly.',
-          '<strong>Outputs:</strong> weight-tied next-token logits <code>y_t = lm_head(q_read_out)</code>, detached <code>readout_attn_t</code> (head &amp; layer mean over keys 1..k), and updated <code>usage_ema</code>.'
+          '<strong>Single Query in O(k):</strong> <code>q_read^(0) = W_rx·x_t + r_read</code> (with learned read-role embedding <code>r_read</code>) attends over <code>z_1..z_k</code> with zero slot self-attention.',
+          '<strong>Next-Token Prediction:</strong> the contextual readout <code>h_read</code> produces next-token probabilities <code>y_t</code>.',
+          '<strong>Usage Telemetry:</strong> average attention <code>a_t</code> across heads and layers updates each slot’s moving-average usage <code>ū_i</code> before Stage 2 scoring.'
         ],
-        eq: 'q_read^(0) = W_rx·x_t + read_role_emb   [1, D]\nfor l = 1..L:\n  q ← q + O_l(Attn(RMSNorm(q), K_l, V_l))\n  q ← q + SwiGLU_l(RMSNorm(q))\nq_ro = FinalNorm(q),   y_t = lm_head(q_ro)\na_t  = mean_{l,h} Attn_{l,h}[keys 1..k]  [k]'
+        eq: 'q_read^(0) = W_rx·x_t + r_read\nh_read     = CrossAttn(q_read^(0), z_1..z_k)\ny_t        = Predict(h_read)\na_t        = mean_{l,h} Attn(q_read, z_1..z_k)'
       },
       score: {
         cls: 's-score',
-        title: 'Stage 2 · Separate O(k) Deletion Policy Network (Stage0PolicyNet)',
-        summary: 'Predicts per-slot future attention and gradient utility (V_attn, V_grad) via a shared per-slot MLP with broadcast context and per-slot telemetry, then blends z-normalized signals with usage_ema, −age, and fixed permanence.',
+        title: 'Stage 2 · Lightweight O(k) Deletion Policy',
+        summary: 'Scores every slot independently in O(k) time to predict future attention and gradient utility (V_attn, V_grad), then blends standardized signals with usage, recency, and permanence.',
         bullets: [
-          '<strong>Per-Slot Base:</strong> <code>proj_m(m_i) + proj_slot(slot_emb_i) + age_emb(b_i)</code>.',
-          '<strong>Broadcast Context + Per-Slot Telemetry:</strong> broadcasts <code>(x_t, m_latest, mean_pool(m), q_read_out)</code> and adds per-slot <code>pf_i</code> and <code>k·readout_attn_t[i]</code> without O(k²) slot interactions.',
-          '<strong>Guards:</strong> empty slots (<code>~has_hist</code>) always fill first; the <code>grace_k</code> youngest live slots get a recency shield before picking lowest <code>keep_i</code> as slot <code>e</code>.'
+          '<strong>Per-Slot Inputs:</strong> each slot combines its own state (<code>m_i, s_i, age_i, u_i, a_{t,i}</code>) with broadcast context (<code>x_t</code>, latest memory, pool average, <code>h_read</code>).',
+          '<strong>Standardized Keep Score:</strong> z-normalizes learned utility predictions alongside usage, negative age, and fixed slot permanence <code>p_i ∈ [−1, 1]</code>.',
+          '<strong>Structural Guards:</strong> empty slots always fill first; once full, the youngest slots receive a recency grace shield before selecting the lowest-keep slot <code>e</code>.'
         ],
-        eq: 'h_i = SiLU(RMSNorm(base_i + ctx(x_t, m_lat,\n               mean_pool, q_ro) + tel(pf_i, a_t)))\n(V_a,i, V_g,i) = out_head(SiLU(fc2(h_i)))\nkeep_i = w_a·ẑ(V_a) + w_g·ẑ(V_g) + w_lfu·ẑ(u_ema)\n       + w_age·ẑ(−age) + w_perm·ẑ(perm_i)'
+        eq: '(V_a,i, V_g,i) = Policy(slot_i, global_ctx)\n\nkeep_i = w_a·ẑ(V_a,i) + w_g·ẑ(V_g,i)\n       + w_use·ẑ(ū_i) + w_age·ẑ(−age_i)\n       + w_perm·ẑ(p_i)\ne      = argmin_{eligible i} keep_i'
       },
       write: {
         cls: 's-write',
-        title: 'Stage 3 · Q = 1 Evict-Aware Cross-Attention Writer',
-        summary: 'Builds the write query directly from Skip #1 (x_t) and Skip #2 (m_e, the exact evicted parent), tags slot e with evict_flag_emb in the KV bank, and writes a norm-bounded gated residual.',
+        title: 'Stage 3 · Evict-Aware Single-Query Writer',
+        summary: 'Generates the replacement for slot e from incoming x_t, evicted parent m_e, learned write-role embedding r_write, and cross-attention over the k-slot pool, then applies a bounded gated update.',
         bullets: [
-          '<strong>Skip #1 &amp; Skip #2:</strong> <code>q_write^(0)</code> directly combines incoming <code>x_t</code> and exact evicted parent <code>m_e</code> plus slot <code>e</code>’s identity, age bucket, and policy features.',
-          '<strong>Evict Flag in KV Bank:</strong> adds learned <code>evict_flag_emb</code> strictly to slot <code>e</code> so cross-attention knows which slot is being replaced.',
-          '<strong>Bounded Gated Update:</strong> <code>RMSNorm</code> keeps latent norms bounded as k scales; sigmoid gate <code>g = σ(W_g·h_w + b_g)</code> blends <code>m_e</code> and <code>m̃_e</code> smoothly.'
+          '<strong>Input + Parent Carryover:</strong> the write query fuses incoming <code>x_t</code>, evicted parent <code>m_e</code>, write-role embedding <code>r_write</code>, and slot <code>e</code>’s identity, age, and stats.',
+          '<strong>Eviction Awareness:</strong> slot <code>e</code> is marked in the memory bank as the slot being replaced so cross-attention heads distinguish it from the <code>k − 1</code> surviving slots.',
+          '<strong>Gated Update:</strong> a learned elementwise sigmoid gate <code>g</code> smoothly blends <code>m_e</code> with the normalized proposal <code>m̃_e</code>, allowing either clean overwrites or continuous summary updates.'
         ],
-        eq: 'q_w^(0) = W_wx·x_t + W_wm·m_e + W_ws·slot_e\n        + r_w + age(b_e) + W_pf·pf_e\nM_kv^w  = M_kv + 1[slot == e] · evict_flag_emb\nh_w     = CrossAttnStack(q_w^(0), M_kv^w) [Q=1]\nm̃_e     = RMSNorm(W_mem(h_w + W_skip·x_t) + b)\ng       = sigmoid(W_g·h_w + b_g)\nm_e^new = (1 − g) ⊙ m_e + g ⊙ m̃_e'
+        eq: 'q_w^(0) = W_wx·x_t + W_wm·m_e + W_ws·s_e\n        + r_write + α(age_e) + W_u·u_e\nh_w     = CrossAttn(q_w^(0), z_1..z_k)\nm̃_e     = Norm(W_mem(h_w + W_skip·x_t) + b)\ng       = σ(W_g·h_w + b_g)\nm_e^new = (1 − g) ⊙ m_e + g ⊙ m̃_e'
       }
     };
 
@@ -83,104 +93,100 @@
 
       var tabsHtml = [
         ['all', 'Overview', 'Full O(k) Flow', ''],
-        ['read', 'Stage 1', 'Q=1 Reader', 's-read'],
-        ['score', 'Stage 2', 'O(k) Policy', 's-score'],
-        ['write', 'Stage 3', 'Q=1 Writer', 's-write']
+        ['read', 'Stage 1', 'Read (O(k))', 's-read'],
+        ['score', 'Stage 2', 'Score (O(k))', 's-score'],
+        ['write', 'Stage 3', 'Write (O(k))', 's-write']
       ].map(function (t) {
         return '<button type="button" class="arch-tab ' + t[3] + (active === t[0] ? ' active' : '') +
           '" data-arch-stage="' + t[0] + '"><span class="tab-k">' + t[1] + '</span>' + t[2] + '</button>';
       }).join('');
 
       var svg =
-        '<svg viewBox="0 0 860 286" class="arch-svg" role="img" aria-label="Write-TMM Read Score Write interactive architecture diagram">' +
+        '<svg viewBox="0 0 860 278" class="arch-svg" role="img" aria-label="Write-TMM Read Score Write conceptual architecture diagram">' +
           '<defs>' +
-            '<marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1,1 L9,5 L1,9 z" fill="var(--color-text-secondary)"/></marker>' +
             '<marker id="arr-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1,1 L9,5 L1,9 z" fill="var(--accent-indigo)"/></marker>' +
             '<marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1,1 L9,5 L1,9 z" fill="var(--accent-amber)"/></marker>' +
             '<marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1,1 L9,5 L1,9 z" fill="var(--accent-teal)"/></marker>' +
             '<marker id="arr-crimson" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1,1 L9,5 L1,9 z" fill="var(--accent-crimson)"/></marker>' +
           '</defs>' +
 
-          /* Shared Memory Bank & Fused KV (Left Column) */
+          /* Left Column: Input Token & Fixed k-Slot Memory Pool */
           '<g>' +
-            '<rect x="14" y="16" width="176" height="58" rx="6" fill="var(--color-surface)" stroke="var(--color-border-secondary)" stroke-width="1.3"/>' +
-            '<text x="102" y="36" text-anchor="middle" font-size="11.5" font-weight="700" font-family="var(--font-sans)" fill="var(--color-text-primary)">Input Token x_t</text>' +
-            '<text x="102" y="52" text-anchor="middle" font-size="10" font-family="var(--font-mono)" fill="var(--color-text-secondary)">token_emb(id_t) ∈ R^D</text>' +
-            '<text x="102" y="66" text-anchor="middle" font-size="9.2" font-family="var(--font-mono)" fill="var(--accent-indigo)">Skip #1 → Reader, Policy, Writer</text>' +
+            '<rect x="14" y="18" width="176" height="62" rx="6" fill="var(--color-surface)" stroke="var(--color-border-secondary)" stroke-width="1.3"/>' +
+            '<text x="102" y="39" text-anchor="middle" font-size="11.5" font-weight="700" font-family="var(--font-sans)" fill="var(--color-text-primary)">Input Token x_t</text>' +
+            '<text x="102" y="55" text-anchor="middle" font-size="9.6" font-family="var(--font-mono)" fill="var(--color-text-secondary)">embedding ∈ ℝ<tspan font-size="7.2" dy="-3">d</tspan></text>' +
+            '<text x="102" y="70" text-anchor="middle" font-size="9" font-family="var(--font-sans)" fill="var(--accent-indigo)">feeds Read, Score &amp; Write</text>' +
 
-            '<rect x="14" y="92" width="176" height="114" rx="6" fill="var(--color-surface)" stroke="var(--accent-teal)" stroke-width="1.5"/>' +
-            '<text x="102" y="111" text-anchor="middle" font-size="11.5" font-weight="700" font-family="var(--font-sans)" fill="var(--accent-teal)">KV Bank [k+1, D]</text>' +
-            '<rect x="24" y="120" width="156" height="22" rx="3" fill="var(--accent-indigo-bg)" stroke="var(--accent-indigo)" stroke-dasharray="3 2" stroke-width="1"/>' +
-            '<text x="102" y="135" text-anchor="middle" font-size="8.8" font-family="var(--font-mono)" fill="var(--accent-indigo)">0: sink(x_t) = null + Wx</text>' +
-            '<rect x="24" y="147" width="156" height="24" rx="3" fill="var(--color-surface-card)" stroke="var(--color-border-subtle)"/>' +
-            '<text x="102" y="163" text-anchor="middle" font-size="8.8" font-family="var(--font-mono)" fill="var(--color-text-primary)">1..k: [m_i;slot_i]+age+pf</text>' +
-            '<rect x="24" y="176" width="156" height="22" rx="3" fill="var(--accent-crimson-bg)" stroke="var(--accent-crimson)" stroke-dasharray="3 2" stroke-width="1"/>' +
-            '<text x="102" y="191" text-anchor="middle" font-size="8.6" font-family="var(--font-mono)" fill="var(--accent-crimson)">+evict_flag on slot e (W)</text>' +
-
-            '<rect x="14" y="218" width="176" height="50" rx="6" fill="var(--color-surface-2)" stroke="var(--color-border-secondary)" stroke-width="1.2"/>' +
-            '<text x="102" y="238" text-anchor="middle" font-size="10.8" font-weight="700" font-family="var(--font-sans)" fill="var(--color-text-primary)">Fused Per-Layer KV</text>' +
-            '<text x="102" y="255" text-anchor="middle" font-size="9.8" font-family="var(--font-mono)" fill="var(--color-text-secondary)">kv_proj(RMSNorm(M_kv))</text>' +
+            '<rect x="14" y="98" width="176" height="162" rx="6" fill="var(--color-surface)" stroke="var(--accent-teal)" stroke-width="1.5"/>' +
+            '<text x="102" y="118" text-anchor="middle" font-size="11.5" font-weight="700" font-family="var(--font-sans)" fill="var(--accent-teal)">Memory Pool (k slots)</text>' +
+            '<rect x="24" y="128" width="156" height="28" rx="3" fill="var(--color-surface-card)" stroke="var(--color-border-subtle)"/>' +
+            '<text x="102" y="146" text-anchor="middle" font-size="9.2" font-family="var(--font-mono)" fill="var(--color-text-primary)">m₁, …, m<tspan font-size="7" dy="2">k</tspan><tspan dy="-2"> ∈ ℝ</tspan><tspan font-size="6.8" dy="-3">d_mem</tspan></text>' +
+            '<rect x="24" y="163" width="156" height="36" rx="3" fill="var(--color-surface-card)" stroke="var(--color-border-subtle)"/>' +
+            '<text x="102" y="178" text-anchor="middle" font-size="8.8" font-family="var(--font-sans)" fill="var(--color-text-secondary)">+ slot identity s_i &amp; age</text>' +
+            '<text x="102" y="192" text-anchor="middle" font-size="8.8" font-family="var(--font-sans)" fill="var(--color-text-secondary)">+ usage &amp; keep stats u_i</text>' +
+            '<rect x="24" y="207" width="156" height="40" rx="3" fill="var(--accent-crimson-bg)" stroke="var(--accent-crimson)" stroke-dasharray="3 2" stroke-width="1"/>' +
+            '<text x="102" y="224" text-anchor="middle" font-size="8.8" font-weight="600" font-family="var(--font-sans)" fill="var(--accent-crimson)">During Write: slot e</text>' +
+            '<text x="102" y="238" text-anchor="middle" font-size="8.6" font-family="var(--font-sans)" fill="var(--accent-crimson)">marked for eviction</text>' +
           '</g>' +
 
-          /* Stage 1: Q=1 Reader */
+          /* Stage 1: Single-Query Reader */
           '<g data-arch-stage="read" style="cursor:pointer" opacity="' + opR + '">' +
-            '<rect x="230" y="16" width="186" height="148" rx="7" fill="var(--accent-indigo-bg)" stroke="var(--accent-indigo)" stroke-width="' + (active === 'read' ? 2.4 : 1.5) + '"/>' +
-            '<text x="244" y="36" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--accent-indigo)">STAGE 1 · O(k)</text>' +
-            '<text x="244" y="54" font-size="13" font-weight="700" font-family="var(--font-sans)" fill="var(--color-text-primary)">Q=1 Cross-Attn Reader</text>' +
-            '<text x="244" y="74" font-size="10.2" font-family="var(--font-mono)" fill="var(--color-text-secondary)">q_read = W_rx·x_t + r_read</text>' +
-            '<rect x="242" y="84" width="162" height="28" rx="4" fill="var(--color-surface-card)" stroke="var(--accent-indigo)" stroke-width="1"/>' +
-            '<text x="323" y="102" text-anchor="middle" font-size="10.2" font-weight="600" font-family="var(--font-mono)" fill="var(--accent-indigo)">Shared L-Layer Stack (Q=1)</text>' +
-            '<text x="244" y="129" font-size="10.2" font-family="var(--font-mono)" fill="var(--color-text-primary)">→ logits y_t = lm_head(q_ro)</text>' +
-            '<text x="244" y="146" font-size="10.2" font-family="var(--font-mono)" fill="var(--color-text-primary)">→ q_read_out, readout_attn</text>' +
-            '<path d="M190,45 L228,45" fill="none" stroke="var(--accent-indigo)" stroke-width="1.6" marker-end="url(#arr-indigo)"/>' +
+            '<rect x="230" y="18" width="186" height="146" rx="7" fill="var(--accent-indigo-bg)" stroke="var(--accent-indigo)" stroke-width="' + (active === 'read' ? 2.4 : 1.5) + '"/>' +
+            '<text x="244" y="38" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--accent-indigo)">STAGE 1 · O(k)</text>' +
+            '<text x="244" y="56" font-size="13" font-weight="700" font-family="var(--font-sans)" fill="var(--color-text-primary)">Cross-Attn Reader</text>' +
+            '<text x="244" y="75" font-size="9.6" font-family="var(--font-mono)" fill="var(--color-text-secondary)">single query q_read(x_t)</text>' +
+            '<rect x="242" y="85" width="162" height="28" rx="4" fill="var(--color-surface-card)" stroke="var(--accent-indigo)" stroke-width="1"/>' +
+            '<text x="323" y="103" text-anchor="middle" font-size="9.8" font-weight="600" font-family="var(--font-sans)" fill="var(--accent-indigo)">Shared L-Layer Cross-Attn</text>' +
+            '<text x="244" y="130" font-size="9.8" font-family="var(--font-mono)" fill="var(--color-text-primary)">→ next-token logits y_t</text>' +
+            '<text x="244" y="147" font-size="9.8" font-family="var(--font-mono)" fill="var(--color-text-primary)">→ context h_read &amp; attn a_t</text>' +
+            '<path d="M190,48 L228,48" fill="none" stroke="var(--accent-indigo)" stroke-width="1.6" marker-end="url(#arr-indigo)"/>' +
             '<path d="M190,145 L228,104" fill="none" stroke="var(--accent-indigo)" stroke-width="1.5" stroke-dasharray="4 2" marker-end="url(#arr-indigo)"/>' +
           '</g>' +
 
-          /* Stage 2: Separate O(k) Deletion Policy */
+          /* Stage 2: O(k) Deletion Policy */
           '<g data-arch-stage="score" style="cursor:pointer" opacity="' + opS + '">' +
-            '<rect x="444" y="16" width="186" height="148" rx="7" fill="var(--accent-amber-bg)" stroke="var(--accent-amber)" stroke-width="' + (active === 'score' ? 2.4 : 1.5) + '"/>' +
-            '<text x="458" y="36" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--accent-amber)">STAGE 2 · O(k) MLP</text>' +
-            '<text x="458" y="54" font-size="13" font-weight="700" font-family="var(--font-sans)" fill="var(--color-text-primary)">Deletion Policy Net</text>' +
-            '<text x="456" y="73" font-size="8.8" font-family="var(--font-mono)" fill="var(--color-text-secondary)">base [m_i, slot_i, age_i]</text>' +
-            '<text x="456" y="88" font-size="8.4" font-family="var(--font-mono)" fill="var(--color-text-secondary)">+ x_t, m_lat, pool, q_ro, pf, a_t</text>' +
-            '<rect x="456" y="96" width="162" height="26" rx="4" fill="var(--color-surface-card)" stroke="var(--accent-amber)" stroke-width="1"/>' +
-            '<text x="537" y="113" text-anchor="middle" font-size="9.4" font-weight="600" font-family="var(--font-mono)" fill="var(--accent-amber)">(V_attn, V_grad) → z-norm</text>' +
-            '<text x="456" y="138" font-size="8.6" font-family="var(--font-mono)" fill="var(--color-text-primary)">+ u_ema − age + perm, grace_k</text>' +
-            '<text x="456" y="153" font-size="9.6" font-weight="700" font-family="var(--font-mono)" fill="var(--accent-crimson)">→ selects evicted slot e</text>' +
+            '<rect x="444" y="18" width="186" height="146" rx="7" fill="var(--accent-amber-bg)" stroke="var(--accent-amber)" stroke-width="' + (active === 'score' ? 2.4 : 1.5) + '"/>' +
+            '<text x="458" y="38" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--accent-amber)">STAGE 2 · O(k)</text>' +
+            '<text x="458" y="56" font-size="13" font-weight="700" font-family="var(--font-sans)" fill="var(--color-text-primary)">Deletion Policy</text>' +
+            '<text x="456" y="75" font-size="8.8" font-family="var(--font-sans)" fill="var(--color-text-secondary)">per-slot state + global ctx</text>' +
+            '<rect x="456" y="85" width="162" height="28" rx="4" fill="var(--color-surface-card)" stroke="var(--accent-amber)" stroke-width="1"/>' +
+            '<text x="537" y="103" text-anchor="middle" font-size="9.6" font-weight="600" font-family="var(--font-mono)" fill="var(--accent-amber)">predict (V_attn, V_grad)</text>' +
+            '<text x="456" y="130" font-size="8.8" font-family="var(--font-sans)" fill="var(--color-text-primary)">+ usage, recency, permanence</text>' +
+            '<text x="456" y="147" font-size="9.6" font-weight="700" font-family="var(--font-mono)" fill="var(--accent-crimson)">→ picks evicted slot e</text>' +
             '<path d="M416,120 L442,120" fill="none" stroke="var(--accent-amber)" stroke-width="1.6" marker-end="url(#arr-amber)"/>' +
           '</g>' +
 
-          /* Stage 3: Q=1 Evict-Aware Writer */
+          /* Stage 3: Evict-Aware Writer */
           '<g data-arch-stage="write" style="cursor:pointer" opacity="' + opW + '">' +
-            '<rect x="656" y="16" width="190" height="252" rx="7" fill="var(--accent-teal-bg)" stroke="var(--accent-teal)" stroke-width="' + (active === 'write' ? 2.4 : 1.5) + '"/>' +
-            '<text x="670" y="36" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--accent-teal)">STAGE 3 · O(k)</text>' +
-            '<text x="670" y="54" font-size="13" font-weight="700" font-family="var(--font-sans)" fill="var(--color-text-primary)">Q=1 Evict-Aware Writer</text>' +
-            '<rect x="668" y="66" width="166" height="44" rx="4" fill="var(--color-surface-card)" stroke="var(--accent-crimson)" stroke-width="1"/>' +
-            '<text x="751" y="81" text-anchor="middle" font-size="9.2" font-weight="700" font-family="var(--font-mono)" fill="var(--accent-indigo)">Skip #1: x_t</text>' +
-            '<text x="751" y="94" text-anchor="middle" font-size="8.8" font-weight="700" font-family="var(--font-mono)" fill="var(--accent-crimson)">Skip #2: m_e (evict parent)</text>' +
-            '<text x="751" y="106" text-anchor="middle" font-size="8.2" font-family="var(--font-mono)" fill="var(--color-text-muted)">+ slot_e, age_e, pf_e → q_w^(0)</text>' +
-            '<rect x="668" y="118" width="166" height="30" rx="4" fill="var(--color-surface-card)" stroke="var(--accent-teal)" stroke-width="1.2"/>' +
-            '<text x="751" y="137" text-anchor="middle" font-size="9.2" font-weight="600" font-family="var(--font-mono)" fill="var(--accent-teal)">Shared L-Layer Stack (Q=1)</text>' +
-            '<rect x="668" y="156" width="166" height="44" rx="4" fill="var(--color-surface-card)" stroke="var(--color-border-subtle)"/>' +
-            '<text x="751" y="173" text-anchor="middle" font-size="8.8" font-family="var(--font-mono)" fill="var(--color-text-primary)">m̃_e = RMSNorm(mem(h_w+Wx))</text>' +
-            '<text x="751" y="190" text-anchor="middle" font-size="9" font-family="var(--font-mono)" fill="var(--accent-teal)">g = σ(W_g·h_w + b_g)</text>' +
-            '<rect x="668" y="208" width="166" height="48" rx="4" fill="var(--color-surface-card)" stroke="var(--accent-teal)" stroke-width="1.4"/>' +
-            '<text x="751" y="226" text-anchor="middle" font-size="9.2" font-weight="700" font-family="var(--font-mono)" fill="var(--accent-teal)">m_e^new = (1−g)m_e + g·m̃_e</text>' +
-            '<text x="751" y="244" text-anchor="middle" font-size="8.6" font-family="var(--font-mono)" fill="var(--color-text-secondary)">overwrites slot e (age→0)</text>' +
+            '<rect x="656" y="18" width="190" height="242" rx="7" fill="var(--accent-teal-bg)" stroke="var(--accent-teal)" stroke-width="' + (active === 'write' ? 2.4 : 1.5) + '"/>' +
+            '<text x="670" y="38" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--accent-teal)">STAGE 3 · O(k)</text>' +
+            '<text x="670" y="56" font-size="13" font-weight="700" font-family="var(--font-sans)" fill="var(--color-text-primary)">Evict-Aware Writer</text>' +
+            '<rect x="668" y="68" width="166" height="44" rx="4" fill="var(--color-surface-card)" stroke="var(--accent-crimson)" stroke-width="1"/>' +
+            '<text x="751" y="83" text-anchor="middle" font-size="9.2" font-weight="700" font-family="var(--font-sans)" fill="var(--accent-indigo)">Incoming input: x_t</text>' +
+            '<text x="751" y="96" text-anchor="middle" font-size="9" font-weight="700" font-family="var(--font-sans)" fill="var(--accent-crimson)">Evicted parent: m_e</text>' +
+            '<text x="751" y="108" text-anchor="middle" font-size="8.2" font-family="var(--font-mono)" fill="var(--color-text-muted)">+ slot e identity &amp; age → q_w</text>' +
+            '<rect x="668" y="120" width="166" height="28" rx="4" fill="var(--color-surface-card)" stroke="var(--accent-teal)" stroke-width="1.2"/>' +
+            '<text x="751" y="138" text-anchor="middle" font-size="9.4" font-weight="600" font-family="var(--font-sans)" fill="var(--accent-teal)">Shared L-Layer Cross-Attn</text>' +
+            '<rect x="668" y="156" width="166" height="40" rx="4" fill="var(--color-surface-card)" stroke="var(--color-border-subtle)"/>' +
+            '<text x="751" y="172" text-anchor="middle" font-size="9" font-family="var(--font-mono)" fill="var(--color-text-primary)">candidate m̃_e (normalized)</text>' +
+            '<text x="751" y="188" text-anchor="middle" font-size="9" font-family="var(--font-mono)" fill="var(--accent-teal)">gate g = σ(W_g·h_w + b_g)</text>' +
+            '<rect x="668" y="204" width="166" height="44" rx="4" fill="var(--color-surface-card)" stroke="var(--accent-teal)" stroke-width="1.4"/>' +
+            '<text x="751" y="222" text-anchor="middle" font-size="9.4" font-weight="700" font-family="var(--font-mono)" fill="var(--accent-teal)">m_e^new = (1−g)m_e + g·m̃_e</text>' +
+            '<text x="751" y="238" text-anchor="middle" font-size="8.6" font-family="var(--font-sans)" fill="var(--color-text-secondary)">overwrites slot e (age → 0)</text>' +
             '<path d="M630,90 L654,90" fill="none" stroke="var(--accent-crimson)" stroke-width="1.7" marker-end="url(#arr-crimson)"/>' +
           '</g>' +
 
-          /* Feedback Loop from Writer back to Memory Bank + Shared Stack Note */
+          /* Feedback Loop from Writer back to Memory Pool */
           '<g opacity="' + Math.max(opW, 0.45) + '">' +
-            '<path d="M668,244 L212,244 L212,188 L192,188" fill="none" stroke="var(--accent-teal)" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arr-teal)"/>' +
-            '<text x="435" y="238" text-anchor="middle" font-size="10" font-weight="600" font-family="var(--font-mono)" fill="var(--accent-teal)">Write m_e^new into slot e of active pool M (next step t+1)</text>' +
+            '<path d="M668,236 L212,236 L212,184 L192,184" fill="none" stroke="var(--accent-teal)" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arr-teal)"/>' +
+            '<text x="435" y="253" text-anchor="middle" font-size="9.8" font-weight="600" font-family="var(--font-sans)" fill="var(--accent-teal)">Write m_e^new into slot e of memory pool (step t+1)</text>' +
           '</g>' +
 
-          /* Shared Stack Connector */
-          '<g opacity="0.88">' +
+          /* Shared Stack Banner */
+          '<g opacity="0.9">' +
             '<rect x="230" y="182" width="400" height="40" rx="5" fill="var(--color-surface)" stroke="var(--color-border-subtle)"/>' +
-            '<text x="430" y="198" text-anchor="middle" font-size="10.2" font-weight="600" font-family="var(--font-sans)" fill="var(--color-text-primary)">Shared L-Layer CrossAttnStack · Fused KV Projection · Zero O(k²) Slot Attention</text>' +
-            '<text x="430" y="213" text-anchor="middle" font-size="8.6" font-family="var(--font-mono)" fill="var(--color-text-secondary)">Reused by Reader, Writer birth, and 1+R training recomputes (Q=1)</text>' +
+            '<text x="430" y="198" text-anchor="middle" font-size="10.2" font-weight="600" font-family="var(--font-sans)" fill="var(--color-text-primary)">Shared L-Layer Single-Query Cross-Attention Backbone</text>' +
+            '<text x="430" y="213" text-anchor="middle" font-size="8.8" font-family="var(--font-sans)" fill="var(--color-text-secondary)">No O(k²) slot self-attention · reused for reading, writing, and training recomputes</text>' +
           '</g>' +
         '</svg>';
 
@@ -222,9 +228,9 @@
      WIDGET 1: Steppable Inference Explorer (Read -> Score -> Write + FIFO vs Learned)
      ========================================================================= */
   var INF_SUBSTEPS = [
-    { id: 'read', num: '1', label: 'Read (Q=1 Cross-Attn)', cls: '' },
-    { id: 'score', num: '2', label: 'Score (O(k) Policy)', cls: 'ph-score' },
-    { id: 'write', num: '3', label: 'Write (Q=1 Evict-Aware)', cls: 'ph-write' }
+    { id: 'read', num: '1', label: 'Read (Cross-Attn)', cls: '' },
+    { id: 'score', num: '2', label: 'Score (Deletion Policy)', cls: 'ph-score' },
+    { id: 'write', num: '3', label: 'Write (Gated Update)', cls: 'ph-write' }
   ];
 
   function initInferenceWidget(container, data) {
@@ -278,7 +284,6 @@
     }
 
     function narrativeFor(f, l, sub) {
-      var epNum = f.episode + 1;
       var kLbl = f.tgt_key_label;
       var vLbl = f.tgt_val_label;
 
@@ -288,9 +293,9 @@
             cls: 'alert-win',
             html:
               '<strong>Sub-step 1 &middot; Read (<code>t=' + f.step + '</code>, Query <code>' + esc(f.input_label) + '</code>):</strong> ' +
-              '<code>q_read(' + esc(f.input_label) + ')</code> cross-attends to <code>[sink(x_t), s0..s7]</code>. ' +
+              'The single-query Reader attends over the <em>k</em> = 8 memory slots. ' +
               '<strong>FIFO</strong> evicted <code>' + esc(vLbl) + '</code> steps ago and guesses <code>' + esc(f.pred.pred_label) + '</code> (' + pct(f.pred.pred_prob, 1) + ', ✗). ' +
-              '<strong>Learned</strong> kept <code>' + esc(vLbl) + '</code> pinned to <code>age ' + l.tgt_val_age + '</code>, focuses readout attention directly on it, and predicts <code>' + esc(l.pred.pred_label) + '</code> (' + pct(l.pred.pred_prob, 1) + ', ✓).'
+              '<strong>Learned</strong> kept <code>' + esc(vLbl) + '</code> pinned to <code>age ' + l.tgt_val_age + '</code>, concentrates readout attention directly on it, and predicts <code>' + esc(l.pred.pred_label) + '</code> (' + pct(l.pred.pred_prob, 1) + ', ✓).'
           };
         }
         if (f.is_reset) {
@@ -298,15 +303,14 @@
             cls: 'alert-amber',
             html:
               '<strong>Sub-step 1 &middot; Read (<code>t=' + f.step + '</code>, <code>EOS</code> reset):</strong> ' +
-              'All <code>k=8</code> slots are empty (<code>~has_hist</code>) and masked out of attention, so <code>q_read</code> routes <code>100%</code> of attention to <code>sink(EOS)</code> (<code>' + pct(l.sink_attn, 0) + '</code>) with zero NaNs.'
+              'All <em>k</em> = 8 memory slots are empty and masked out of attention, so the Reader relies solely on the incoming token <code>EOS</code>.'
           };
         }
         return {
           cls: '',
           html:
             '<strong>Sub-step 1 &middot; Read (<code>t=' + f.step + '</code>, input <code>' + esc(f.input_label) + '</code>):</strong> ' +
-            '<code>Q=1</code> Reader cross-attends over <code>[sink(' + esc(f.input_label) + '), s0..s7]</code> ' +
-            '(Learned sink attn <code>' + pct(l.sink_attn, 1) + '</code>), produces logits, and updates <code>usage_ema</code> with <code>readout_attn_t</code> before Stage 2 scoring.'
+            'The Reader queries the <em>k</em> = 8 slots with <code>' + esc(f.input_label) + '</code>, produces next-token predictions, and updates each slot’s moving-average usage from the attention weights before Stage 2 scoring.'
         };
       }
 
@@ -315,9 +319,9 @@
           return {
             cls: 'alert-loss',
             html:
-              '<strong>Sub-step 2 &middot; Score (<code>t=' + f.step + '</code>): FIFO hits the <code>L &gt; k</code> wall!</strong> ' +
-              'FIFO blindly selects oldest slot <code>s' + f.evict_slot + '</code> (<code>' + esc(f.evicted_label) + '</code>, age <code>' + f.evicted_age + '</code>). ' +
-              'Meanwhile the Deletion Policy Net scores <code>' + esc(kLbl) + '</code> &amp; <code>' + esc(vLbl) + '</code> high, shields the youngest <code>grace_k=3</code> slots (<span class="inline-shield">' + SHIELD_SVG + '</span>), and evicts low-utility slot <code>s' + l.evict_slot + '</code> (<code>' + esc(l.evicted_label) + '</code>).'
+              '<strong>Sub-step 2 &middot; Score (<code>t=' + f.step + '</code>): FIFO hits the <em>&Delta;</em> &gt; <em>k</em> wall!</strong> ' +
+              'FIFO blindly selects oldest slot <code>' + slotName(f.evict_slot) + '</code> (<code>' + esc(cleanLabel(f.evicted_label)) + '</code>, age <code>' + f.evicted_age + '</code>). ' +
+              'Meanwhile the Learned Deletion Policy scores <code>' + esc(kLbl) + '</code> &amp; <code>' + esc(vLbl) + '</code> high, shields the 3 youngest slots (<span class="inline-shield">' + SHIELD_SVG + '</span>), and evicts low-utility slot <code>' + slotName(l.evict_slot) + '</code> (<code>' + esc(cleanLabel(l.evicted_label)) + '</code>).'
           };
         }
         var hasEmpty = l.slots_before.some(function (s) { return !s.has_hist; });
@@ -325,37 +329,59 @@
           return {
             cls: 'alert-amber',
             html:
-              '<strong>Sub-step 2 &middot; Score (<code>t=' + f.step + '</code>): Empty-Slot Filling Priority.</strong> ' +
-              'Because empty slots (<code>~has_hist</code>) still remain, both policies deterministically pick the lowest empty slot <code>s' + l.evict_slot + '</code> before evicting any live memory.'
+              '<strong>Sub-step 2 &middot; Score (<code>t=' + f.step + '</code>): Empty Slots Fill First.</strong> ' +
+              'Because unwritten slots still remain, both policies deterministically fill empty slot <code>' + slotName(l.evict_slot) + '</code> before evicting any live memory.'
           };
         }
         return {
           cls: '',
           html:
             '<strong>Sub-step 2 &middot; Score (<code>t=' + f.step + '</code>):</strong> ' +
-            'FIFO selects oldest slot <code>s' + f.evict_slot + '</code> (<code>' + esc(f.evicted_label) + '</code>, age ' + f.evicted_age + '). ' +
-            'Learned blends z-normalized <code>(V_attn, V_grad, usage_ema, −age, perm)</code>, protects <code>grace_k=3</code> youngest slots, and selects lowest-keep slot <code>s' + l.evict_slot + '</code> (<code>' + esc(l.evicted_label) + '</code>).'
+            'FIFO selects oldest slot <code>' + slotName(f.evict_slot) + '</code> (<code>' + esc(cleanLabel(f.evicted_label)) + '</code>, age ' + f.evicted_age + '). ' +
+            'Learned combines standardized utility predictions, usage, recency, and permanence, shields the 3 youngest slots, and selects lowest-keep slot <code>' + slotName(l.evict_slot) + '</code> (<code>' + esc(cleanLabel(l.evicted_label)) + '</code>).'
         };
       }
 
-      // sub === 2 (Write)
+      // sub === 2 (Write) — respect active View toggle
+      var fw = f.write;
       var lw = l.write;
+      if (state.view === 'fifo') {
+        return {
+          cls: 'alert-win',
+          html:
+            '<strong>Sub-step 3 &middot; Write (<code>t=' + f.step + '</code>, FIFO): Evict-Aware Gated Replacement.</strong> ' +
+            'The Writer combines incoming <strong><code>' + esc(fw.skip1_token) + '</code></strong> with FIFO’s evicted parent <strong><code>' + esc(cleanLabel(fw.skip2_label)) + '</code></strong> in <code>' + slotName(fw.target_slot) + '</code>, ' +
+            'marks <code>' + slotName(fw.target_slot) + '</code> as the slot being replaced, and blends via gate <code>ḡ=' + fmt(fw.gate_mean, 2) + '</code>: ' +
+            '<code>m_e^new = (1 − g) ⊙ m_e + g ⊙ m̃_e</code> (age resets to <code>0</code>).'
+        };
+      }
+      if (state.view === 'learned') {
+        return {
+          cls: 'alert-win',
+          html:
+            '<strong>Sub-step 3 &middot; Write (<code>t=' + f.step + '</code>, Learned): Evict-Aware Gated Replacement.</strong> ' +
+            'The Writer combines incoming <strong><code>' + esc(lw.skip1_token) + '</code></strong> with Learned’s evicted parent <strong><code>' + esc(cleanLabel(lw.skip2_label)) + '</code></strong> in <code>' + slotName(lw.target_slot) + '</code>, ' +
+            'marks <code>' + slotName(lw.target_slot) + '</code> as the slot being replaced, and blends via gate <code>ḡ=' + fmt(lw.gate_mean, 2) + '</code>: ' +
+            '<code>m_e^new = (1 − g) ⊙ m_e + g ⊙ m̃_e</code> (age resets to <code>0</code>).'
+        };
+      }
+      var sameSlot = fw.target_slot === lw.target_slot;
       return {
         cls: 'alert-win',
         html:
-          '<strong>Sub-step 3 &middot; Write (<code>t=' + f.step + '</code>): Evict-Aware <code>Q=1</code> Cross-Attention Writer.</strong> ' +
-          'Writer builds <code>q_write^(0)</code> from <strong>Skip #1 (<code>' + esc(lw.skip1_token) + '</code>)</strong> + <strong>Skip #2 (<code>m_e</code> in <code>s' + lw.target_slot + '</code>: <code>' + esc(lw.skip2_label) + '</code>)</strong>, ' +
-          'tags <code>s' + lw.target_slot + '</code> with <code>evict_flag_emb</code> in the KV bank, applies <code>RMSNorm</code>, and blends via gate <code>ḡ=' + fmt(lw.gate_mean, 2) + '</code>: ' +
-          '<code>m_e^new = (1−g)m_e + g·m̃_e</code> (age resets to <code>0</code>).'
+          '<strong>Sub-step 3 &middot; Write (<code>t=' + f.step + '</code>): Evict-Aware Gated Replacement.</strong> ' +
+          (sameSlot
+            ? 'Both policies write <strong><code>' + esc(lw.skip1_token) + '</code></strong> into <code>' + slotName(lw.target_slot) + '</code> (evicted parent <code>' + esc(cleanLabel(lw.skip2_label)) + '</code>, gate <code>ḡ=' + fmt(lw.gate_mean, 2) + '</code>), updating <code>m_e^new = (1 − g) ⊙ m_e + g ⊙ m̃_e</code> (age &rarr; <code>0</code>).'
+            : 'Under <strong>Learned</strong>, the Writer fuses <code>' + esc(lw.skip1_token) + '</code> with evicted parent <code>' + esc(cleanLabel(lw.skip2_label)) + '</code> in <code>' + slotName(lw.target_slot) + '</code> (gate <code>ḡ=' + fmt(lw.gate_mean, 2) + '</code>), while <strong>FIFO</strong> overwrites <code>' + slotName(fw.target_slot) + '</code> (parent <code>' + esc(cleanLabel(fw.skip2_label)) + '</code>, <code>ḡ=' + fmt(fw.gate_mean, 2) + '</code>). Both reset the written slot’s age to <code>0</code>.')
       };
     }
 
     function renderPolicyCard(kind, stepObj) {
       var isLearned = kind === 'learned';
-      var title = isLearned ? 'Learned Policy (Hybrid TD)' : 'FIFO Baseline (oldest)';
+      var title = isLearned ? 'Learned Policy (TD Utility)' : 'FIFO Baseline (Oldest)';
       var sub = isLearned
-        ? 'O(k) Deletion Policy Net (V_attn, V_grad, u_ema, −age, perm) + grace_k=3'
-        : 'Content-blind argmax(age) · hard horizon cap at k = 8';
+        ? 'O(k) Deletion Policy (V_attn, V_grad, usage, recency, permanence) + grace shield'
+        : 'Content-blind oldest-slot eviction · hard horizon cap at k = 8';
 
       var kAlive = (state.sub === 2) ? stepObj.tgt_key_alive_after : (stepObj.tgt_key_age !== null);
       var vAlive = (state.sub === 2) ? stepObj.tgt_val_alive_after : (stepObj.tgt_val_age !== null);
@@ -372,23 +398,11 @@
           esc(stepObj.tgt_val_label) + (vAlive ? ' ✓' : ' lost') + '</span>';
       }
 
-      // Sink token bar (highlighted during Read & Write)
-      var sinkVal = (state.sub === 2) ? stepObj.write.writer_sink_attn : stepObj.sink_attn;
-      var sinkLbl = (state.sub === 2) ? 'w-sink' : 'sink';
-      var sinkRow =
-        '<div class="sink-row' + (state.sub === 0 ? ' active-read' : '') + '">' +
-          '<span>key 0 &middot; <code>sink(' + esc(stepObj.input_label) + ')</code></span>' +
-          '<div class="sink-bar-wrap">' +
-            '<span>' + sinkLbl + ' ' + pct(sinkVal, 1) + '</span>' +
-            '<div class="mini-bar-track" style="width:54px"><div class="mini-bar-fill ' + (state.sub === 2 ? 'wattn' : 'attn') + '" style="width:' + Math.min(100, Math.round(sinkVal * 100)) + '%"></div></div>' +
-          '</div>' +
-        '</div>';
-
       var rowsHtml = '';
       stepObj.slots_before.forEach(function (sl, idx) {
         var post = stepObj.slots_after[idx];
         var showPost = (state.sub === 2 && post.is_just_written);
-        var dispLabel = showPost ? post.label : sl.label;
+        var dispLabel = cleanLabel(showPost ? post.label : sl.label);
         var dispRole = showPost ? post.role : sl.role;
         var dispAge = showPost ? 0 : sl.age;
         var isTarget = dispRole === 'tgt_key' || dispRole === 'tgt_val';
@@ -405,7 +419,7 @@
           bar1Lbl = 'attn';
           bar1Pct = Math.min(100, Math.round(sl.readout_attn * 100));
           bar1Cls = 'attn';
-          bar2Lbl = 'ema';
+          bar2Lbl = 'use';
           bar2Pct = Math.min(100, Math.round(sl.usage_ema * 8 * 45));
           bar2Cls = 'keep';
         } else if (state.sub === 1) {
@@ -429,7 +443,7 @@
           if (!sl.has_hist && sl.is_evict) flags += '<span class="flag-evict">FILL</span>';
           else if (!sl.has_hist) flags += '<span class="slot-id">empty</span>';
           else {
-            if (sl.is_grace) flags += '<span class="flag-grace" title="Protected by grace_k=3">' + SHIELD_SVG + '</span>';
+            if (sl.is_grace) flags += '<span class="flag-grace" title="Protected by recency grace shield">' + SHIELD_SVG + '</span>';
             if (sl.is_evict) flags += '<span class="flag-evict">EVICT</span>';
           }
         } else if (state.sub === 2 && sl.is_evict) {
@@ -439,8 +453,8 @@
         }
 
         rowsHtml +=
-          '<div class="' + cls + '" data-inspect-policy="' + kind + '" data-inspect-slot="' + sl.slot + '" tabindex="0" role="button" aria-label="Inspect ' + kind + ' slot ' + sl.slot + '">' +
-            '<span class="slot-id">s' + sl.slot + '</span>' +
+          '<div class="' + cls + '" data-inspect-policy="' + kind + '" data-inspect-slot="' + sl.slot + '" tabindex="0" role="button" aria-label="Inspect ' + kind + ' slot ' + (sl.slot + 1) + '">' +
+            '<span class="slot-id">' + slotName(sl.slot) + '</span>' +
             '<span class="slot-tok role-' + esc(dispRole) + '">' + esc(dispLabel) + '</span>' +
             '<span class="slot-age' + (dispAge > 8 ? ' old' : '') + '">' + (showPost ? 'age→0' : ('age ' + dispAge)) + '</span>' +
             '<div class="slot-bars">' +
@@ -465,13 +479,13 @@
         writerDrawer =
           '<div class="writer-drawer">' +
             '<div class="writer-drawer-head">' +
-              '<span>Writer &rarr; Slot <code>s' + w.target_slot + '</code></span>' +
+              '<span>Writer &rarr; Slot <code>' + slotName(w.target_slot) + '</code></span>' +
               '<span style="font-family:var(--font-mono);font-size:10.5px;">‖m̃‖=' + fmt(w.m_tilde_norm, 2) + ' &rarr; ‖m<sup>new</sup>‖=' + fmt(w.m_new_norm, 2) + '</span>' +
             '</div>' +
             '<div class="skip-chips">' +
-              '<span class="skip-chip s1">Skip #1: x_t=' + esc(w.skip1_token) + '</span>' +
-              '<span class="skip-chip s2">Skip #2: m_e=' + esc(w.skip2_label) + ' (age ' + w.skip2_age + ')</span>' +
-              '<span class="skip-chip ef">+evict_flag[s' + w.evict_flag_slot + ']</span>' +
+              '<span class="skip-chip s1">Input: x_t=' + esc(w.skip1_token) + '</span>' +
+              '<span class="skip-chip s2">Evicted parent: m_e=' + esc(cleanLabel(w.skip2_label)) + ' (age ' + w.skip2_age + ')</span>' +
+              '<span class="skip-chip ef">marked for eviction: ' + slotName(w.evict_flag_slot) + '</span>' +
             '</div>' +
             '<div class="gate-bar-row">' +
               '<span>(1−ḡ)=' + fmt(1 - w.gate_mean, 2) + '</span>' +
@@ -493,9 +507,11 @@
           '<code>' + esc(stepObj.pred.pred_label) + '</code> (' + pct(stepObj.pred.pred_prob, 1) + ')';
       } else if (state.sub === 0) {
         verdictLeft = 'Readout top-1: <code>' + esc(stepObj.pred.pred_label) + '</code> (' + pct(stepObj.pred.pred_prob, 1) + ')';
-        verdictRight = 'sink: <code>' + pct(stepObj.sink_attn, 1) + '</code>';
+        var maxAttn = 0;
+        stepObj.slots_before.forEach(function (sl) { if (sl.readout_attn > maxAttn) maxAttn = sl.readout_attn; });
+        verdictRight = 'peak slot attn: <code>' + pct(maxAttn, 1) + '</code>';
       } else {
-        verdictLeft = 'Slot <code>s' + stepObj.evict_slot + '</code>: <code>' + esc(stepObj.evicted_label) + '</code> &rarr; <code>' + esc(stepObj.input_label) + '</code>';
+        verdictLeft = 'Slot <code>' + slotName(stepObj.evict_slot) + '</code>: <code>' + esc(cleanLabel(stepObj.evicted_label)) + '</code> &rarr; <code>' + esc(stepObj.input_label) + '</code>';
         verdictRight = 'age<sub>evict</sub>=' + stepObj.evicted_age;
       }
 
@@ -508,7 +524,6 @@
             '</div>' +
             '<div class="policy-badges">' + badges + '</div>' +
           '</div>' +
-          sinkRow +
           '<div class="slot-list">' + rowsHtml + '</div>' +
           writerDrawer +
           '<div class="query-verdict' + verdictCls + '">' +
@@ -558,24 +573,30 @@
       if (state.view === 'learned') pol = 'learned';
       var stepObj = pol === 'fifo' ? fStep : lStep;
       var sl = stepObj.slots_before[state.selected.slot] || stepObj.slots_before[0];
-      var status = !sl.has_hist
-        ? 'Empty (fills first)'
-        : (state.sub === 0
-          ? 'Active (Read)'
-          : (sl.is_evict ? 'Evicted (e)' : (sl.is_grace ? 'Grace shield' : 'Retained')));
-      var born = sl.born_step >= 0 ? 't=' + sl.born_step : 'empty';
+      var post = stepObj.slots_after[state.selected.slot] || sl;
+      var showPost = (state.sub === 2 && post.is_just_written);
+      var dispLbl = cleanLabel(showPost ? post.label : sl.label);
+      var dispAge = showPost ? '0 (just written)' : (sl.age + ' steps');
+      var status = showPost
+        ? 'Newly written (gate ḡ=' + fmt(stepObj.write.gate_mean, 2) + ')'
+        : (!sl.has_hist
+          ? 'Empty (fills first)'
+          : (state.sub === 0
+            ? 'Active (Read)'
+            : (sl.is_evict ? 'Selected for eviction' : (sl.is_grace ? 'Recency shield' : 'Retained'))));
+      var born = showPost ? 't=' + stepObj.step : (sl.born_step >= 0 ? 't=' + sl.born_step : 'empty');
       return (
         '<div class="box-title">' +
-          '<span>Slot Inspector &middot; ' + (pol === 'fifo' ? 'FIFO' : 'Learned') + ' <code>s' + sl.slot + '</code></span>' +
+          '<span>Slot Inspector &middot; ' + (pol === 'fifo' ? 'FIFO' : 'Learned') + ' <code>' + slotName(sl.slot) + '</code></span>' +
           '<span style="font-weight:400;text-transform:none;letter-spacing:0;">click any slot</span>' +
         '</div>' +
         '<div class="inspector-grid">' +
-          '<div><span class="insp-k">Origin Token</span><span class="insp-v">' + esc(sl.label) + ' (' + born + ')</span></div>' +
-          '<div><span class="insp-k">Age / Bucket</span><span class="insp-v">' + sl.age + ' (b' + sl.age_bucket + ')</span></div>' +
+          '<div><span class="insp-k">Origin Token</span><span class="insp-v">' + esc(dispLbl) + ' (' + born + ')</span></div>' +
+          '<div><span class="insp-k">Age</span><span class="insp-v">' + dispAge + '</span></div>' +
           '<div><span class="insp-k">Status</span><span class="insp-v">' + status + '</span></div>' +
-          '<div><span class="insp-k">Readout / EMA</span><span class="insp-v">' + pct(sl.readout_attn, 1) + ' / ' + fmt(sl.usage_ema, 3) + '</span></div>' +
-          '<div><span class="insp-k">Policy (V<sub>a</sub>, V<sub>g</sub>)</span><span class="insp-v">' + fmt(sl.v_attn, 2) + ', ' + fmt(sl.v_grad, 2) + '</span></div>' +
-          '<div><span class="insp-k">keep_z / perm</span><span class="insp-v">' + fmt(sl.keep_z, 2) + ' / ' + fmt(sl.perm, 2) + '</span></div>' +
+          '<div><span class="insp-k">Attn / Usage</span><span class="insp-v">' + pct(sl.readout_attn, 1) + ' / ' + fmt(sl.usage_ema, 3) + '</span></div>' +
+          '<div><span class="insp-k">Utility (V<sub>a</sub>, V<sub>g</sub>)</span><span class="insp-v">' + fmt(sl.v_attn, 2) + ', ' + fmt(sl.v_grad, 2) + '</span></div>' +
+          '<div><span class="insp-k">Keep / Perm</span><span class="insp-v">' + fmt(sl.keep_z, 2) + ' / ' + fmt(sl.perm, 2) + '</span></div>' +
         '</div>'
       );
     }
@@ -616,8 +637,8 @@
         '<div class="widget-frame" tabindex="0" aria-label="Interactive Write-TMM Inference Explorer">' +
           '<div class="widget-header">' +
             '<div>' +
-              '<div class="widget-kicker">Interactive Explorer 1 &middot; Real CPU WriteTMM Trace</div>' +
-              '<div class="widget-title">Read &rarr; Score &rarr; Write: FIFO vs. Learned Eviction (k = 8)</div>' +
+              '<div class="widget-kicker">Interactive Explorer 1 &middot; Recorded Inference Trace</div>' +
+              '<div class="widget-title">Read &rarr; Score &rarr; Write: FIFO vs. Learned Eviction (<em>k</em> = 8)</div>' +
             '</div>' +
             '<div class="widget-hint">Step sub-stages or tokens (← / → keys)</div>' +
           '</div>' +
@@ -648,7 +669,7 @@
           '<div class="presets-row"><span class="ctrl-label">Jump:</span>' + presetsHtml + '</div>' +
           '<div class="token-tape-wrap">' +
             '<div class="token-tape-meta">' +
-              '<span><strong>Episode ' + (epIdx + 1) + '</strong> of 2 &middot; Pair <code>' + esc(data.episodes[epIdx].tgt_key) + ' → ' + esc(data.episodes[epIdx].tgt_val) + '</code> (Lag L=' + data.episodes[epIdx].L_lag + ' &gt; k=8)</span>' +
+              '<span><strong>Episode ' + (epIdx + 1) + '</strong> of 2 &middot; Pair <code>' + esc(data.episodes[epIdx].tgt_key) + ' → ' + esc(data.episodes[epIdx].tgt_val) + '</code> (Lag <em>&Delta;</em>=' + data.episodes[epIdx].L_lag + ' &gt; <em>k</em>=8)</span>' +
               '<span>Step <strong>t=' + state.t + '</strong> / ' + (totalSteps - 1) + ' &middot; Sub-step <strong>' + (state.sub + 1) + '/3</strong></span>' +
             '</div>' +
             '<div class="token-tape">' + tapeHtml + '</div>' +
@@ -729,21 +750,20 @@
      WIDGET 2: Steppable Training Path & DAG Recompute Explorer
      ========================================================================= */
   var TR_PHASES = [
-    { id: 'read_bwd', num: 'STEPS 1–4', short: 'Read & L_pred.bwd', cls: '' },
-    { id: 'stage0_td', num: 'STEP 5', short: 'Delayed Policy TD', cls: '' },
-    { id: 'recompute', num: 'STEPS 6–7', short: 'Recompute 1+R & ∇', cls: 'ph-recomp' },
-    { id: 'evict_gc', num: 'STEP 8', short: 'Evict, Insert & GC', cls: 'ph-gc' }
+    { id: 'read_bwd', num: 'PHASE 1', short: 'Read & Accumulate ∇', cls: '' },
+    { id: 'stage0_td', num: 'PHASE 2', short: 'Policy TD Update', cls: '' },
+    { id: 'recompute', num: 'PHASE 3', short: 'Recompute: 1 Core + R Stale', cls: 'ph-recomp' },
+    { id: 'evict_insert', num: 'PHASE 4', short: 'Evict & Insert Newborn', cls: 'ph-insert' }
   ];
 
   function initTrainingWidget(container, data) {
     var totalSteps = data.steps.length;
     var k = data.meta.k;
     var R = data.meta.R;
-    var cap = data.meta.pool_capacity;
 
     var state = {
-      step: 7,      // Rich step: 9 live parent gradient pulses across 1+R=3 recomputed nodes!
-      phaseIdx: 2,  // Open directly on Steps 6–7 (Recompute 1+R & Push ∇ to Parents)
+      step: 7,      // Rich step: multi-hop parent pulses from both Core Eviction and R Stale Recomputes!
+      phaseIdx: 2,  // Open directly on Phase 3 (Recompute: 1 Core + R Stale)
       playing: false,
       timer: null,
       hoveredNode: null,
@@ -751,11 +771,11 @@
     };
 
     var keyMoments = [
-      { label: '1. Cold Start Fill (t=2)', step: 2, phaseIdx: 2 },
-      { label: '2. First Refcount GC (t=6)', step: 6, phaseIdx: 3 },
-      { label: '3. Heavy 1+R Recompute (t=7)', step: 7, phaseIdx: 2 },
+      { label: '1. Initial Fill (t=2)', step: 2, phaseIdx: 2 },
+      { label: '2. First Ancestor Retired (t=6)', step: 6, phaseIdx: 3 },
+      { label: '3. Core + R Stale Pulses (t=7)', step: 7, phaseIdx: 2 },
       { label: '4. Delayed Policy TD (t=10)', step: 10, phaseIdx: 1 },
-      { label: '5. Steady-State GC (t=14)', step: 14, phaseIdx: 3 }
+      { label: '5. Steady-State DAG (t=14)', step: 14, phaseIdx: 3 }
     ];
 
     function stopPlay() {
@@ -794,10 +814,9 @@
         return {
           cls: '',
           html:
-            '<strong>Steps 1&ndash;4 &middot; Read, Score (<code>no_grad</code>), Birth (<code>no_grad</code>) &amp; Pure <code>L_pred.backward()</code> (<code>t=' + s.step + '</code>, <code>' + esc(s.input_label) + ' → ' + esc(s.target_label) + '</code>):</strong> ' +
-            'Detached <code>active_vals</code> enter the <code>Q=1</code> Reader (<code>L_pred=' + fmt(s.loss_pred, 3) + '</code>). ' +
-            'Pure <code>L_pred.backward()</code> snapshots uncontaminated <code>grad_td = ‖∂L_pred/∂m_i‖</code> and adds reader gradients into <code>grad_accum</code>. ' +
-            'Policy Net marks <code>s' + s.evict_slot + '</code> (<code>#' + s.old_node_id + ' ' + esc(s.old_label) + '</code>) for eviction; Writer proposes newborn <code>#' + s.new_node_id + '</code> under <code>no_grad</code>.'
+            '<strong>Phase 1 &middot; Read &amp; Accumulate Slot Gradients (<code>t=' + s.step + '</code>, <code>' + esc(s.input_label) + ' → ' + esc(s.target_label) + '</code>):</strong> ' +
+            'The Reader evaluates the <em>k</em> = ' + k + ' active memories at constant <em>O</em>(1) depth (<code>L_pred=' + fmt(s.loss_pred, 3) + '</code>) and adds <code>∂L_pred/∂m_i</code> into each slot’s running gradient accumulator <code>g_i</code>—without running the Writer backward yet. ' +
+            'The Deletion Policy marks <code>' + slotName(s.evict_slot) + '</code> (<code>#' + s.old_node_id + ' ' + esc(cleanLabel(s.old_label)) + '</code>) for eviction.'
         };
       }
       if (phId === 'stage0_td') {
@@ -805,40 +824,39 @@
           return {
             cls: 'alert-amber',
             html:
-              '<strong>Step 5 &middot; 1-Step Delayed Policy TD (<code>t=0</code>):</strong> ' +
-              'No previous step <code>t−1</code> exists yet (<code>prev_valid = False</code>), so the policy TD loss is masked to <code>0.0</code> on the first token.'
+              '<strong>Phase 2 &middot; 1-Step Delayed Policy TD (<code>t=0</code>):</strong> ' +
+              'No previous step <code>t − 1</code> exists yet on the very first token, so the policy TD update begins at <code>t = 1</code>.'
           };
         }
         return {
           cls: '',
           html:
-            '<strong>Step 5 &middot; 1-Step Delayed Policy TD (supervising <code>t=' + (s.step - 1) + '</code>, <code>' + esc(s.stage0_td.prev_input_label) + '</code>):</strong> ' +
-            'Re-evaluates <code>t−1</code> policy scores with gradients enabled against 1-step targets <code>a_t + γV_attn^(t)</code> and <code>grad_td_t + γV_grad^(t)</code> ' +
-            '(<code>L_pol = ' + fmt(s.stage0_td.policy_loss, 4) + '</code>), scattering surviving policy gradients into current <code>grad_accum</code> <em>before</em> Writer recomputes.'
+            '<strong>Phase 2 &middot; 1-Step Delayed Policy TD (supervising <code>t=' + (s.step - 1) + '</code>, <code>' + esc(s.stage0_td.prev_input_label) + '</code>):</strong> ' +
+            'Supervises step <code>t − 1</code>’s utility predictions <code>(V_attn, V_grad)</code> against step <code>t</code>’s observed attention and normalized gradient sensitivity (<code>L_pol = ' + fmt(s.stage0_td.policy_loss, 4) + '</code>), keeping policy training strictly online.'
         };
       }
       if (phId === 'recompute') {
         var rc = s.recompute;
+        var evPulses = rc.parent_pulses.filter(function (p) { return p.from_is_evict; }).length;
+        var stPulses = rc.parent_pulses.length - evPulses;
         return {
           cls: 'alert-amber',
           html:
-            '<strong>Steps 6&ndash;7 &middot; Batched <code>1 + R = ' + (1 + R) + '</code> Writer Recomputes (<code>s' + s.evict_slot + '</code> evict + <code>s' + s.stale_slots.join(', s') + '</code> stale):</strong> ' +
-            'Re-runs the <code>Q=1</code> Writer on each node’s snapshotted birth <code>saved_input</code> and <strong>birth-relative <code>parent_age_buckets</code></strong>, pushes <code>grad_accum</code> backward, ' +
-            'scatters <strong>' + rc.parent_pulses.length + ' backward gradient pulses</strong> into still-live parents (<em>before</em> evicting <code>s' + s.evict_slot + '</code>!), ' +
-            'refreshes the <code>R=' + R + '</code> stale slots in-place, and resets their <code>staleness → 0</code> (drift <code>' + fmt(rc.drift_l2, 4) + '</code>).'
+            '<strong>Phase 3 &middot; Recompute (<code>1</code> Core Eviction + <code>R=' + R + '</code> Stale Recomputes).</strong> ' +
+            '<strong>Core (<em>R</em> = 0):</strong> re-runs the Writer on evicted slot <code>' + slotName(s.evict_slot) + '</code> and pushes its accumulated <code>g_e</code> backward (<code>' + evPulses + '</code> live parent pulses) <em>before</em> overwriting it. ' +
+            '<strong>Stale Extension (<em>R</em> = ' + R + '):</strong> re-runs the Writer on the stalest live slots (<code>' + s.stale_slots.map(slotName).join(', ') + '</code>), flushing gradients early (<code>' + stPulses + '</code> live parent pulses) and refreshing their vectors in place (<code>staleness → 0</code>, mean drift <code>' + fmt(rc.drift_l2, 4) + '</code>).'
         };
       }
       var eg = s.evict_gc;
-      var gcTxt = eg.gc_deleted.length === 0
-        ? 'No refcount hit 0 this step (all decremented nodes are still referenced as parents of other active slots).'
-        : '<strong>Exact GC frees ' + eg.gc_deleted.length + ' node' + (eg.gc_deleted.length > 1 ? 's' : '') + ' immediately</strong> (<code>' +
-          eg.gc_deleted.map(function (g) { return '#' + g.node_id + ' ' + g.label; }).join(', ') + '</code> → <code>rc=0</code>).';
+      var retTxt = eg.gc_deleted.length === 0
+        ? 'All earlier ancestors remain referenced by at least one live memory.'
+        : '<strong>' + eg.gc_deleted.length + ' unreachable ancestor' + (eg.gc_deleted.length > 1 ? 's' : '') + ' retired</strong> (<code>' +
+          eg.gc_deleted.map(function (g) { return '#' + g.node_id + ' ' + cleanLabel(g.label); }).join(', ') + '</code> — no longer needed by any active slot).';
       return {
         cls: 'alert-win',
         html:
-          '<strong>Step 8 &middot; Evict, Insert Newborn <code>#' + eg.new_node_id + '</code> (<code>' + esc(eg.new_label) + '</code>), Refcount GC &amp; AdamW:</strong> ' +
-          'Allocates <code>#' + eg.new_node_id + '</code> linking all <code>k=' + k + '</code> active parents (<code>rc+1</code>), releases evicted <code>#' + eg.old_node_id + '</code> from <code>s' + eg.evict_slot + '</code> (<code>rc−1</code>). ' +
-          gcTxt + ' Live pool: <strong>' + eg.pool_count_after + ' / ' + cap + '</strong>. Clips grad norm (<code>' + fmt(eg.grad_norm_total, 2) + '</code>) and steps <code>AdamW</code>.'
+          '<strong>Phase 4 &middot; Evict &amp; Insert Newborn <code>#' + eg.new_node_id + '</code> (<code>' + esc(eg.new_label) + '</code>):</strong> ' +
+          'Installs newborn <code>#' + eg.new_node_id + '</code> into <code>' + slotName(eg.evict_slot) + '</code> (recording its <em>k</em> = ' + k + ' birth-time parents), retires old memory <code>#' + eg.old_node_id + '</code> from the active pool, and applies the parameter update. ' + retTxt
       };
     }
 
@@ -869,8 +887,8 @@
         var g = grads[idx];
         var d = deltas ? deltas[idx] : 0;
         var gPct = Math.min(100, Math.round((g / maxG) * 100));
-        var isEv = (sl.slot === s.evict_slot) && (phId !== 'evict_gc');
-        var isInst = (sl.slot === s.evict_slot) && (phId === 'evict_gc');
+        var isEv = (sl.slot === s.evict_slot) && (phId !== 'evict_insert');
+        var isInst = (sl.slot === s.evict_slot) && (phId === 'evict_insert');
         var isSt = (s.stale_slots.indexOf(sl.slot) >= 0) && (phId === 'recompute');
         var isBoost = (phId === 'recompute' && d > 1e-4) || (phId === 'stage0_td' && d > 1e-4);
 
@@ -884,11 +902,11 @@
 
         return (
           '<div class="' + rowCls + '">' +
-            '<span class="slot-id">s' + sl.slot + '</span>' +
+            '<span class="slot-id">' + slotName(sl.slot) + '</span>' +
             '<span class="node-num">#' + sl.node_id + '</span>' +
-            '<span class="slot-tok role-' + esc(sl.role) + '">' + esc(sl.label) + '</span>' +
-            '<span class="' + staleCls + '" title="Staleness (steps since Writer refresh)">' + staleTxt + '</span>' +
-            '<div class="mini-bar-track" title="‖grad_accum[s' + sl.slot + ']‖ = ' + fmt(g, 4) + '">' +
+            '<span class="slot-tok role-' + esc(sl.role) + '">' + esc(cleanLabel(sl.label)) + '</span>' +
+            '<span class="' + staleCls + '" title="Staleness (steps since Writer write or refresh)">' + staleTxt + '</span>' +
+            '<div class="mini-bar-track" title="Accumulated gradient norm ‖g_' + (sl.slot + 1) + '‖ = ' + fmt(g, 4) + '">' +
               '<div class="mini-bar-fill ' + (isBoost ? 'grad-boost' : 'grad') + '" style="width:' + gPct + '%"></div>' +
             '</div>' +
             '<span class="grad-val' + (isBoost || (phId === 'read_bwd' && d > 1e-4) ? ' delta' : '') + '">' + gradTxt + '</span>' +
@@ -899,8 +917,8 @@
       return (
         '<div class="t-panel spotlight">' +
           '<div class="box-title">' +
-            '<span>Tier 1 &middot; Active Slots (k = ' + k + ')</span>' +
-            '<span style="font-weight:400;text-transform:none;letter-spacing:0;">staleness &amp; ‖grad_accum‖</span>' +
+            '<span>Active Memory Slots (<em>k</em> = ' + k + ')</span>' +
+            '<span style="font-weight:400;text-transform:none;letter-spacing:0;">staleness &amp; ‖g<sub>i</sub>‖</span>' +
           '</div>' +
           rows +
         '</div>'
@@ -909,31 +927,31 @@
 
     function renderEnginePanel(s, phId) {
       var panelCls = 't-panel spotlight' +
-        (phId === 'recompute' ? ' warm' : (phId === 'evict_gc' ? ' teal' : ''));
+        (phId === 'recompute' ? ' warm' : (phId === 'evict_insert' ? ' teal' : ''));
       var title, body = '';
 
       if (phId === 'read_bwd') {
-        title = 'Steps 1–4 · Reader & Pure grad_td Snapshot';
+        title = 'Phase 1 · Prediction Loss & Gradient Accumulation';
         body =
           '<div class="engine-card">' +
             '<div class="engine-row-head"><span>Input <code>' + esc(s.input_label) + '</code> &rarr; Target <code>' + esc(s.target_label) + '</code></span>' +
             '<span class="pill indigo">L_pred=' + fmt(s.loss_pred, 3) + '</span></div>' +
-            '<div style="font-size:11.5px;color:var(--color-text-secondary);margin-bottom:0.3rem;">Uncontaminated <code>grad_td = ‖∂L_pred/∂m_i‖</code> (normalized) + <code>readout_attn</code>:</div>' +
+            '<div style="font-size:11.5px;color:var(--color-text-secondary);margin-bottom:0.3rem;">Per-slot attention, normalized gradient sensitivity, and added <code>+∇</code> into <code>g_i</code>:</div>' +
             '<div class="pulse-list">' +
               s.slots_before.map(function (sl, i) {
                 var isEv = i === s.evict_slot;
                 return '<div class="pulse-item' + (isEv ? ' hits-evict' : '') + '">' +
-                  '<span>s' + i + ' (<code>#' + sl.node_id + ' ' + esc(sl.label) + '</code>)' + (isEv ? ' · EVICT e' : '') + '</span>' +
-                  '<span>attn ' + pct(s.readout_attn[i], 0) + ' &middot; grad_td ' + pct(s.grad_td[i], 0) + ' &middot; +∇ ' + fmt(s.reader_grad_norms[i], 3) + '</span>' +
+                  '<span>' + slotName(i) + ' (<code>#' + sl.node_id + ' ' + esc(cleanLabel(sl.label)) + '</code>)' + (isEv ? ' · EVICT e' : '') + '</span>' +
+                  '<span>attn ' + pct(s.readout_attn[i], 0) + ' &middot; sens ' + pct(s.grad_td[i], 0) + ' &middot; +∇ ' + fmt(s.reader_grad_norms[i], 3) + '</span>' +
                 '</div>';
               }).join('') +
             '</div>' +
           '</div>';
       } else if (phId === 'stage0_td') {
-        title = 'Step 5 · 1-Step Delayed (t−1) Policy TD';
+        title = 'Phase 2 · 1-Step Delayed Policy TD';
         var td = s.stage0_td;
         if (!td.prev_valid) {
-          body = '<div class="engine-card"><div style="font-size:12px;color:var(--color-text-secondary);">Step <code>t=0</code> has no cached <code>t−1</code> state. On <code>t &ge; 1</code>, the Policy Net supervises surviving <code>t−1</code> slots against step <code>t</code> targets.</div></div>';
+          body = '<div class="engine-card"><div style="font-size:12px;color:var(--color-text-secondary);">Step <code>t=0</code> has no prior step <code>t − 1</code>. Starting at <code>t = 1</code>, surviving slots from <code>t − 1</code> receive 1-step TD utility targets.</div></div>';
         } else {
           body =
             '<div class="engine-card">' +
@@ -941,9 +959,9 @@
               '<span class="pill indigo">L_pol=' + fmt(td.policy_loss, 4) + '</span></div>' +
               '<div class="pulse-list">' +
                 td.slots.map(function (sl) {
-                  var statusTxt = sl.survived ? ('→ s' + sl.current_slot + ' (+∇ ' + fmt(sl.pol_grad_norm, 4) + ')') : 'evicted (masked)';
+                  var statusTxt = sl.survived ? ('→ ' + slotName(sl.current_slot)) : 'evicted';
                   return '<div class="pulse-item' + (!sl.survived ? '" style="opacity:0.55;' : '') + '">' +
-                    '<span>#' + sl.node_id + ' <code>' + esc(sl.label) + '</code></span>' +
+                    '<span>#' + sl.node_id + ' <code>' + esc(cleanLabel(sl.label)) + '</code></span>' +
                     '<span>V<sub>a</sub>:' + fmt(sl.prev_v_attn, 2) + '→' + fmt(sl.target_v_attn, 2) + ' &middot; V<sub>g</sub>:' + fmt(sl.prev_v_grad, 2) + '→' + fmt(sl.target_v_grad, 2) + ' &middot; ' + statusTxt + '</span>' +
                   '</div>';
                 }).join('') +
@@ -951,64 +969,73 @@
             '</div>';
         }
       } else if (phId === 'recompute') {
-        title = 'Steps 6–7 · Batched 1 + R Writer Recomputes (Q=1)';
+        title = 'Phase 3 · 1 Core Eviction + R=' + R + ' Stale Recomputes';
         var rc = s.recompute;
-        body = rc.cards.map(function (c) {
+        var coreCards = rc.cards.filter(function (c) { return c.kind === 'evict'; });
+        var staleCards = rc.cards.filter(function (c) { return c.kind !== 'evict'; });
+
+        function renderRecompCard(c) {
           var isEv = c.kind === 'evict';
           var cardCls = 'engine-card ' + (isEv ? 'highlight-save' : 'highlight-recomp');
           var badge = isEv
-            ? '<span class="pill lost">EVICT (c=0)</span>'
-            : '<span class="pill ok">STALE st:' + c.staleness_before + ' → 0</span>';
+            ? '<span class="pill lost">Eviction Backprop (Core)</span>'
+            : '<span class="pill ok">Stale Recompute (R) · st:' + c.staleness_before + '→0</span>';
           var parentsHtml = c.has_hist
             ? '<div class="parent-chips">' +
                 c.parents.map(function (p) {
-                  var pcls = p.is_active_now ? (p.active_slot_now === s.evict_slot ? 'evict-p' : 'active-p') : 'sink-p';
-                  var where = p.is_active_now ? ('s' + p.active_slot_now) : 'sink';
-                  var gStr = (p.is_active_now && p.grad_norm > 1e-4) ? (' +∇' + fmt(p.grad_norm, 3)) : '';
-                  return '<span class="p-chip ' + pcls + '" title="Parent #' + p.node_id + ' (' + esc(p.label) + '), birth age bucket b' + p.age_bucket + ', status: ' + where + '">#' +
-                    p.node_id + ' ' + esc(p.label) + '·b' + p.age_bucket + '→' + where + gStr + '</span>';
+                  var pcls = p.is_active_now ? (p.active_slot_now === s.evict_slot ? 'evict-p' : 'active-p') : 'evicted-p';
+                  var where = p.is_active_now ? slotName(p.active_slot_now) : 'evicted';
+                  var gStr = (p.is_active_now && p.grad_norm > 0) ? (' +∇' + (p.grad_norm < 0.001 ? fmt(p.grad_norm, 4) : fmt(p.grad_norm, 3))) : '';
+                  return '<span class="p-chip ' + pcls + '" title="Birth parent #' + p.node_id + ' (' + esc(cleanLabel(p.label)) + ') — ' + (p.is_active_now ? 'still live in ' + slotName(p.active_slot_now) : 'already evicted') + '">#' +
+                    p.node_id + ' ' + esc(cleanLabel(p.label)) + ' (' + where + ')' + gStr + '</span>';
                 }).join('') +
               '</div>'
-            : '<div style="font-size:11.5px;color:var(--color-text-secondary);">Initial empty slot (<code>has_hist=False</code>) — VJP masked to zero.</div>';
+            : '<div style="font-size:11.5px;color:var(--color-text-secondary);">Unwritten initial slot — no Writer history to backpropagate.</div>';
 
           return (
             '<div class="' + cardCls + '">' +
               '<div class="engine-row-head">' +
-                '<span><code>s' + c.slot + '</code> (<code>#' + c.node_id + ' ' + esc(c.label) + '</code>) &middot; in: <code>' + esc(c.saved_input_label) + '</code></span>' +
+                '<span><code>' + slotName(c.slot) + '</code> (<code>#' + c.node_id + ' ' + esc(cleanLabel(c.label)) + '</code>) &middot; birth input: <code>' + esc(c.saved_input_label) + '</code></span>' +
                 badge +
               '</div>' +
               (c.has_hist
-                ? '<div style="font-size:11px;color:var(--color-text-secondary);">Pushed <code>‖grad_accum‖=' + fmt(c.pushed_grad_norm, 4) + '</code> &middot; drift <code>' + fmt(c.drift_l2, 4) + '</code> &middot; birth-relative parent buckets:</div>'
+                ? '<div style="font-size:11px;color:var(--color-text-secondary);">Flushed <code>‖g‖=' + fmt(c.pushed_grad_norm, 4) + '</code> &middot; drift <code>' + fmt(c.drift_l2, 4) + '</code> &middot; birth parents:</div>'
                 : '') +
               parentsHtml +
             '</div>'
           );
-        }).join('');
+        }
+
+        body =
+          '<div class="recomp-group-lbl core"><span>Core Mechanism (R = 0) &middot; 1 Evicted Slot</span><span>before overwrite</span></div>' +
+          coreCards.map(renderRecompCard).join('') +
+          '<div class="recomp-group-lbl stale"><span>Stale Extension (R = ' + R + ') &middot; Early Flush &amp; Refresh</span><span>staleness &rarr; 0</span></div>' +
+          staleCards.map(renderRecompCard).join('');
       } else {
-        title = 'Step 8 · Evict, Insert Newborn & Exact GC';
+        title = 'Phase 4 · Evict & Insert Newborn Memory';
         var eg = s.evict_gc;
         body =
-          '<div class="engine-card highlight-gc">' +
+          '<div class="engine-card highlight-insert">' +
             '<div class="engine-row-head">' +
-              '<span>Installed <code>#' + eg.new_node_id + '</code> (<code>' + esc(eg.new_label) + '</code>) &rarr; <code>s' + eg.evict_slot + '</code></span>' +
-              '<span class="pill ok">pool ' + eg.pool_count_after + '/' + cap + '</span>' +
+              '<span>Installed <code>#' + eg.new_node_id + '</code> (<code>' + esc(eg.new_label) + '</code>) &rarr; <code>' + slotName(eg.evict_slot) + '</code></span>' +
+              '<span class="pill ok">DAG nodes: ' + eg.pool_count_after + '</span>' +
             '</div>' +
-            '<div style="font-size:11.5px;color:var(--color-text-secondary);">Evicted <code>#' + eg.old_node_id + ' ' + esc(eg.old_label) + '</code>. Newborn snapshots <code>k=' + k + '</code> parents (each <code>rc+1</code>) with birth age buckets:</div>' +
+            '<div style="font-size:11.5px;color:var(--color-text-secondary);">Replaced <code>#' + eg.old_node_id + ' ' + esc(cleanLabel(eg.old_label)) + '</code>. Newborn records its <em>k</em> = ' + k + ' birth-time parents:</div>' +
             '<div class="parent-chips">' +
               eg.new_parents.map(function (p) {
-                return '<span class="p-chip active-p">#' + p.node_id + ' ' + esc(p.label) + '·b' + p.age_bucket + '</span>';
+                return '<span class="p-chip active-p">#' + p.node_id + ' ' + esc(cleanLabel(p.label)) + '</span>';
               }).join('') +
             '</div>' +
           '</div>' +
           '<div class="engine-card">' +
-            '<div class="engine-row-head"><span>Refcount GC &amp; Optimizer Step</span><span class="pill">‖∇‖=' + fmt(eg.grad_norm_total, 2) + '</span></div>' +
+            '<div class="engine-row-head"><span>Retired Ancestors &amp; Optimizer Update</span><span class="pill">‖∇‖=' + fmt(eg.grad_norm_total, 2) + '</span></div>' +
             (eg.gc_deleted.length > 0
               ? '<div class="parent-chips">' +
                   eg.gc_deleted.map(function (g) {
-                    return '<span class="p-chip evict-p">GC ✕ #' + g.node_id + ' ' + esc(g.label) + ' (rc→0)</span>';
+                    return '<span class="p-chip evict-p">Retired #' + g.node_id + ' ' + esc(cleanLabel(g.label)) + '</span>';
                   }).join('') +
                 '</div>'
-              : '<div style="font-size:11.5px;color:var(--color-text-secondary);">0 nodes hit <code>rc=0</code> this step (all decremented nodes remain referenced by live children).</div>') +
+              : '<div style="font-size:11.5px;color:var(--color-text-secondary);">No ancestor retired this step (every earlier node is still a parent of a live memory).</div>') +
           '</div>';
       }
 
@@ -1024,16 +1051,15 @@
     }
 
     function renderDagPanel(s, phId) {
-      var nodes = (phId === 'evict_gc') ? s.pool_after : s.pool_before;
-      var gcDeleted = (phId === 'evict_gc') ? s.evict_gc.gc_deleted : [];
-      var spotlight = (phId === 'recompute' || phId === 'evict_gc');
+      var nodes = (phId === 'evict_insert') ? s.pool_after : s.pool_before;
+      var retiredNodes = (phId === 'evict_insert') ? s.evict_gc.gc_deleted : [];
+      var spotlight = (phId === 'recompute' || phId === 'evict_insert');
 
-      var allNodes = nodes.map(function (n) { return Object.assign({ is_gc: false }, n); });
-      gcDeleted.forEach(function (g) {
+      var allNodes = nodes.map(function (n) { return Object.assign({ is_retired: false }, n); });
+      retiredNodes.forEach(function (g) {
         allNodes.push({
           node_id: g.node_id, label: g.label, role: 'dist', born_step: g.born_step,
-          refcount: 0, has_hist: g.born_step >= 0, parents: [], parent_age_buckets: [],
-          is_active: false, active_slot: -1, is_gc: true
+          parents: [], is_active: false, active_slot: -1, is_retired: true
         });
       });
       allNodes.sort(function (a, b) { return a.node_id - b.node_id; });
@@ -1077,7 +1103,7 @@
           if (!pTo) return;
           var isFocusEdge = (focusId === nd.node_id) || (focusId === pid);
           var isRecompEdge = (phId === 'recompute' && recompNids[nd.node_id]);
-          var isNewEdge = (phId === 'evict_gc' && nd.node_id === s.new_node_id);
+          var isNewEdge = (phId === 'evict_insert' && nd.node_id === s.new_node_id);
           var op = focusId !== null
             ? (isFocusEdge ? 0.88 : 0.06)
             : (isNewEdge ? 0.72 : (isRecompEdge ? 0.28 : 0.12));
@@ -1096,7 +1122,7 @@
         });
       });
 
-      // Overlay backward grad_accum pulses arching ABOVE top row during Steps 6-7 Recompute!
+      // Overlay backward multi-hop gradient pulses arching ABOVE top row during Phase 3 Recompute!
       if (phId === 'recompute') {
         s.recompute.parent_pulses.forEach(function (e, idx) {
           var a = pos[e.from_nid], b = pos[e.to_nid];
@@ -1107,23 +1133,24 @@
           var lift = Math.min(50, 22 + span * 0.08 + (idx % 3) * 5);
           var my = Math.min(y1, y2) - lift;
           var col = e.from_is_evict ? 'var(--accent-crimson)' : 'var(--accent-indigo)';
+          var srcTag = e.from_is_evict ? 'Core Eviction' : 'R Stale Recompute';
           edgesSvg += '<path d="M' + a.x.toFixed(1) + ',' + y1.toFixed(1) +
             ' Q' + mx.toFixed(1) + ',' + my.toFixed(1) + ' ' + b.x.toFixed(1) + ',' + y2.toFixed(1) +
             '" fill="none" stroke="' + col + '" stroke-width="2.1" stroke-dasharray="5 3" opacity="0.92">' +
-            '<title>∇ pulse: #' + e.from_nid + ' (' + esc(e.from_label) + ') → live parent #' + e.to_nid + ' (' + esc(e.to_label) + '): +' + fmt(e.norm, 4) + '</title></path>';
+            '<title>' + srcTag + ' ∇ pulse: #' + e.from_nid + ' (' + esc(cleanLabel(e.from_label)) + ') → live parent #' + e.to_nid + ' (' + esc(cleanLabel(e.to_label)) + '): +' + fmt(e.norm, 4) + '</title></path>';
         });
       }
 
       var nodesSvg = allNodes.map(function (nd) {
         var p = pos[nd.node_id];
-        var isEv = (nd.node_id === s.old_node_id && phId !== 'evict_gc');
-        var isNew = (nd.node_id === s.new_node_id && phId === 'evict_gc');
+        var isEv = (nd.node_id === s.old_node_id && phId !== 'evict_insert');
+        var isNew = (nd.node_id === s.new_node_id && phId === 'evict_insert');
         var isSt = (phId === 'recompute' && recompNids[nd.node_id] === 'stale');
         var isFocus = (focusId === nd.node_id);
         var isFocusPar = (focusParents.indexOf(nd.node_id) >= 0);
 
         var fill = 'var(--color-surface-card)', stroke = 'var(--color-border-secondary)', dash = '';
-        if (nd.is_gc) {
+        if (nd.is_retired) {
           fill = 'var(--accent-crimson-bg)'; stroke = 'var(--accent-crimson)'; dash = 'stroke-dasharray="3 2"';
         } else if (isNew) {
           fill = 'var(--accent-teal-bg)'; stroke = 'var(--accent-teal)';
@@ -1138,47 +1165,55 @@
         }
         if (isFocus || isFocusPar) stroke = isFocus ? 'var(--accent-indigo)' : 'var(--accent-teal)';
 
-        var op = (focusId !== null && !isFocus && !isFocusPar && !(focusNode && nd.parents && nd.parents.indexOf(focusId) >= 0)) ? 0.32 : (nd.is_gc ? 0.65 : 1);
-        var tag = nd.is_gc ? 'GC 0' : (isNew ? 'NEW rc=' + nd.refcount : 'rc=' + nd.refcount);
-        var slotLbl = nd.is_active ? ('s' + nd.active_slot) : (nd.is_gc ? 'freed' : 'ancestor');
+        var op = (focusId !== null && !isFocus && !isFocusPar && !(focusNode && nd.parents && nd.parents.indexOf(focusId) >= 0)) ? 0.32 : (nd.is_retired ? 0.65 : 1);
+        var tag = nd.is_retired
+          ? 'retired'
+          : (isNew ? 'NEW' : (isEv && phId === 'recompute' ? 'EVICT' : (isSt ? 'STALE' : (nd.born_step >= 0 ? 't=' + nd.born_step : 'empty'))));
+        var slotLbl = nd.is_active ? slotName(nd.active_slot) : (nd.is_retired ? 'retired' : 'ancestor');
 
         return (
           '<g class="dag-node" data-dag-node="' + nd.node_id + '" transform="translate(' + p.x.toFixed(1) + ',' + p.y.toFixed(1) + ')" style="cursor:pointer" opacity="' + op + '">' +
             '<rect x="-39" y="-24" width="78" height="48" rx="6" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (isFocus ? 2.4 : 1.5) + '" ' + dash + '/>' +
             '<text x="0" y="-9" text-anchor="middle" font-size="8.6" font-family="var(--font-mono)" fill="var(--color-text-muted)">#' + nd.node_id + ' · ' + slotLbl + '</text>' +
-            '<text x="0" y="6" text-anchor="middle" font-size="11.8" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text-primary)"' + (nd.is_gc ? ' text-decoration="line-through"' : '') + '>' + esc(nd.label) + '</text>' +
-            '<text x="0" y="19" text-anchor="middle" font-size="9.2" font-weight="600" font-family="var(--font-mono)" fill="' + (nd.is_gc ? 'var(--accent-crimson)' : (nd.is_active ? 'var(--accent-teal)' : 'var(--color-text-secondary)')) + '">' + tag + '</text>' +
+            '<text x="0" y="6" text-anchor="middle" font-size="11.8" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text-primary)"' + (nd.is_retired ? ' text-decoration="line-through"' : '') + '>' + esc(cleanLabel(nd.label)) + '</text>' +
+            '<text x="0" y="19" text-anchor="middle" font-size="9" font-weight="600" font-family="var(--font-mono)" fill="' + (nd.is_retired || isEv ? 'var(--accent-crimson)' : (isSt ? 'var(--accent-amber)' : (nd.is_active ? 'var(--accent-teal)' : 'var(--color-text-secondary)'))) + '">' + tag + '</text>' +
           '</g>'
         );
       }).join('');
 
       var rowLabels =
-        '<text x="10" y="16" font-size="10" font-weight="600" fill="var(--accent-teal)" font-family="var(--font-sans)">ACTIVE IN TIER 1 (k = ' + k + ' SLOTS)' + (phId === 'recompute' ? '  ·  DASHED ARCHES = BACKWARD ∇ TO LIVE PARENTS' : '') + '</text>' +
+        '<text x="10" y="16" font-size="10" font-weight="600" fill="var(--accent-teal)" font-family="var(--font-sans)">ACTIVE MEMORY SLOTS (k = ' + k + ')' + (phId === 'recompute' ? '  ·  DASHED ARCHES: CRIMSON = CORE EVICTION ∇, INDIGO = STALE RECOMPUTE ∇' : '') + '</text>' +
         (botNodes.length > 0
-          ? '<text x="10" y="154" font-size="10" font-weight="600" fill="var(--color-text-muted)" font-family="var(--font-sans)">INACTIVE ANCESTORS PINNED BY REFCOUNT (GRADIENTS → DISCARD SINK k)</text>'
+          ? '<text x="10" y="154" font-size="10" font-weight="600" fill="var(--color-text-muted)" font-family="var(--font-sans)">EARLIER ANCESTORS (EVICTED FROM ACTIVE POOL, STILL PARENTS OF LIVE SLOTS)</text>'
           : '');
 
+      var nodeMap = {};
+      allNodes.forEach(function (n) { nodeMap[n.node_id] = n; });
+
       var inspHtml = focusNode
-        ? '<span><strong>Node #' + focusNode.node_id + ' (<code>' + esc(focusNode.label) + '</code>)</strong> &middot; ' +
-            (focusNode.born_step >= 0 ? 'born <code>t=' + focusNode.born_step + '</code>' : 'empty boot node') +
-            ' &middot; <code>rc=' + focusNode.refcount + '</code> &middot; ' +
-            (focusNode.is_active ? 'active in <code>s' + focusNode.active_slot + '</code>'
-              : (focusNode.is_gc ? 'freed by GC (rc=0)' : 'inactive ancestor (sink k)')) +
+        ? '<span><strong>Memory #' + focusNode.node_id + ' (<code>' + esc(cleanLabel(focusNode.label)) + '</code>)</strong> &middot; ' +
+            (focusNode.born_step >= 0 ? 'written at <code>t=' + focusNode.born_step + '</code>' : 'empty initial slot') +
+            ' &middot; ' +
+            (focusNode.is_active ? 'currently live in <code>' + slotName(focusNode.active_slot) + '</code>'
+              : (focusNode.is_retired ? 'retired (no live children remain)' : 'evicted ancestor (referenced by a live child)')) +
           '</span>' +
-          '<span>Parents (birth bucket): ' + (focusNode.parents.length
-            ? focusNode.parents.map(function (pid, j) { return '<code>#' + pid + '·b' + focusNode.parent_age_buckets[j] + '</code>'; }).join(' ')
+          '<span>Birth-time parents: ' + (focusNode.parents.length
+            ? focusNode.parents.map(function (pid) {
+                var pn = nodeMap[pid];
+                return '<code>#' + pid + (pn ? ' ' + esc(cleanLabel(pn.label)) : '') + '</code>';
+              }).join(' ')
             : '<em>none</em>') + '</span>'
-        : '<span><strong>Hover or click any DAG node</strong> to inspect its <code>k=' + k + '</code> parent pointers, birth-relative <code>parent_age_buckets</code>, and <code>refcount</code>.</span>' +
-          '<span>Live pool: <strong>' + nodes.length + '</strong> / static capacity <code>k²+k+2 = ' + cap + '</code></span>';
+        : '<span><strong>Hover or click any DAG node</strong> to highlight its <em>k</em> = ' + k + ' birth-time parents and trace its lineage.</span>' +
+          '<span>Tracked DAG nodes: <strong>' + nodes.length + '</strong> (' + topNodes.length + ' active, ' + (nodes.length - topNodes.length) + ' earlier ancestors)</span>';
 
       return (
-        '<div class="dag-panel ' + (spotlight ? ('spotlight' + (phId === 'evict_gc' ? ' gc' : '')) : 'dimmed') + '">' +
+        '<div class="dag-panel ' + (spotlight ? ('spotlight' + (phId === 'evict_insert' ? ' insert' : '')) : 'dimmed') + '">' +
           '<div class="box-title">' +
-            '<span>Tier 2 &middot; Refcounted Big Memory DAG (pool_capacity = k² + k + 2 = ' + cap + ')</span>' +
-            '<span style="font-weight:400;text-transform:none;letter-spacing:0;">exact ReferenceWriteTMMTrainer trace</span>' +
+            '<span>Sparse Memory DAG (Active Pool &amp; Birth-Time Ancestors)</span>' +
+            '<span style="font-weight:400;text-transform:none;letter-spacing:0;">recorded online training trace</span>' +
           '</div>' +
           '<div class="dag-svg-wrap">' +
-            '<svg viewBox="0 0 ' + W + ' ' + H + '" class="dag-svg" role="img" aria-label="Write-TMM Big Memory DAG with active nodes, ancestors, parent edges, and backward gradient arches">' +
+            '<svg viewBox="0 0 ' + W + ' ' + H + '" class="dag-svg" role="img" aria-label="Write-TMM sparse memory DAG with active slots, birth-time ancestors, and multi-hop backward gradient arches">' +
               rowLabels + edgesSvg + nodesSvg +
             '</svg>' +
           '</div>' +
@@ -1216,16 +1251,16 @@
         '<div class="widget-frame" tabindex="0" aria-label="Interactive Write-TMM Training & DAG Recompute Explorer">' +
           '<div class="widget-header">' +
             '<div>' +
-              '<div class="widget-kicker">Interactive Explorer 2 &middot; Real CPU Trace from ReferenceWriteTMMTrainer</div>' +
-              '<div class="widget-title">The 8-Step Online Training Loop, 1+R Stale Recomputes &amp; Parent DAG</div>' +
+              '<div class="widget-kicker">Interactive Explorer 2 &middot; Recorded Online Training Trace</div>' +
+              '<div class="widget-title">Sparse-DAG Training: 1 Core Eviction Backprop + <em>R</em> Stale Recomputes</div>' +
             '</div>' +
             '<div class="widget-hint">Step phase-by-phase or token-by-token (← / →)</div>' +
           '</div>' +
           '<div class="controls-bar">' +
             '<div class="ctrl-group">' +
-              '<button type="button" class="w-btn" data-tact="prev-phase"' + (atStart ? ' disabled' : '') + '>← Sub-step</button>' +
+              '<button type="button" class="w-btn" data-tact="prev-phase"' + (atStart ? ' disabled' : '') + '>← Phase</button>' +
               '<button type="button" class="w-btn primary" data-tact="play">' + (state.playing ? 'Pause' : 'Play') + '</button>' +
-              '<button type="button" class="w-btn" data-tact="next-phase"' + (atEnd ? ' disabled' : '') + '>Sub-step →</button>' +
+              '<button type="button" class="w-btn" data-tact="next-phase"' + (atEnd ? ' disabled' : '') + '>Phase →</button>' +
             '</div>' +
             '<div class="ctrl-group">' +
               '<button type="button" class="w-btn" data-tact="prev-tok"' + (state.step === 0 ? ' disabled' : '') + '>-1 Token</button>' +
@@ -1236,7 +1271,7 @@
           '<div class="presets-row"><span class="ctrl-label">Key moments:</span>' + presetsHtml + '</div>' +
           '<div class="token-tape-wrap">' +
             '<div class="token-tape-meta">' +
-              '<span>20-step stream (<code>k=' + k + ', R=' + R + ', C=1+R=' + (1 + R) + ', shared-stack, RMSNorm, hybrid</code>)</span>' +
+              '<span>20-step stream (<em>k</em> = ' + k + ' slots, <em>R</em> = ' + R + ' stale recomputes &rarr; <code>1 + R = ' + (1 + R) + '</code> Writer recomputations/step)</span>' +
               '<span>Token <strong>t=' + state.step + '</strong> (<code>' + esc(s.input_label) + ' → ' + esc(s.target_label) + '</code>)</span>' +
             '</div>' +
             '<div class="token-tape">' + tokenTape + '</div>' +
@@ -1328,7 +1363,7 @@
      EMPIRICAL SVG CHARTS (Compact Current-Performance Snapshot)
      ========================================================================= */
   function renderThroughputChart(el) {
-    // Verified RTX 6000 Ada bf16 CUDA Graph numbers (Write-TMM shared_rsw L=4, R=4, 7.96M params)
+    // Verified step latency & throughput scaling (Write-TMM L=4, R=4, ~8.0M params, B=256)
     var pts = [
       { k: 8, ms: 5.85, msLbl: '5.9ms', tps: '43.8k' },
       { k: 16, ms: 8.90, msLbl: '8.9ms', tps: '28.8k' },
@@ -1379,7 +1414,7 @@
 
     el.innerHTML =
       '<div class="chart-card">' +
-        '<div style="font-size:11.5px;color:var(--color-text-secondary);margin-bottom:0.35rem;">Step Latency (ms, lower is faster) vs. Active Memory Pool Size <em>k</em> &mdash; Fixed <code>R = 4</code>, <code>B = 256, bf16</code></div>' +
+        '<div style="font-size:11.5px;color:var(--color-text-secondary);margin-bottom:0.35rem;">Step Latency (ms, lower is faster) vs. Active Memory Pool Size <em>k</em> &mdash; Fixed <em>R</em> = 4, batch size 256</div>' +
         '<svg viewBox="0 0 ' + W + ' ' + H + '" class="chart-svg" role="img" aria-label="Linear O(k) step latency chart from k=8 to k=128">' +
           gridY + gridX + refLine +
           '<path d="' + pathD + '" fill="none" stroke="var(--accent-teal)" stroke-width="2.4"/>' +
